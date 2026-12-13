@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LCSP viewer example</title>
+    <style>
+      html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+      body { display: grid; grid-template-rows: auto 1fr; }
+      header { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid #ddd; }
+      #drawing { min-height: 0; } /* the viewer fills its container, which needs a size */
+    </style>
+  </head>
+  <body>
+    <header>
+      <label>Sheet <select id="layouts"></select></label>
+      <button id="fit" type="button">Fit</button>
+      <span id="pick"></span>
+    </header>
+    <div id="drawing"></div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

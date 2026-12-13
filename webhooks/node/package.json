@@ -1,0 +1,11 @@
+{
+  "name": "luxdrive-example-webhook-receiver",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@luxdrive/sdk": "file:./luxdrive-sdk-1.0.0.tgz"
+  }
+}

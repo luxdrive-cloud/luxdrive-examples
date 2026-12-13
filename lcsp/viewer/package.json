@@ -1,0 +1,15 @@
+{
+  "name": "luxdrive-example-lcsp-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@luxdrive/lcsp-viewer": "file:./luxdrive-lcsp-viewer-0.1.0.tgz"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

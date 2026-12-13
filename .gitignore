@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+bin/
+obj/
+.env
+*.tgz
+*.whl
+*.nupkg
+packages/
+*.luxdrive.license
+*.lcsp
+*.dwg
+*.dxf
+out/
