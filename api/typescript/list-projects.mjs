@@ -1,6 +1,6 @@
 // Lists the projects your token can see and the top level of each one.
 //   LUXDRIVE_URL    the origin that serves /api/v1, e.g. https://app.luxdrive.cloud
-//   LUXDRIVE_TOKEN  a personal access token (lxd_pat_...) with projects.read and content.read
+//   LUXDRIVE_TOKEN  a personal access token (lxd_pat_...) with projects.read and files.read
 import { createLuxDriveClient } from '@luxdrive/sdk'
 
 const client = createLuxDriveClient({

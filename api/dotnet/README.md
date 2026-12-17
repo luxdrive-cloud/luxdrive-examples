@@ -3,7 +3,7 @@
 .NET 8 or later.
 
 1. Put `LuxDrive.Sdk.1.0.0.nupkg` from your delivery page in a `packages` folder next to this README.
-2. Create a personal access token in LUXDrive under Settings > Developer, with `projects.read` and `content.read`.
+2. Create a personal access token in LUXDrive under Settings > Developer, with `projects.read` and `files.read`.
 3. Run it:
 
 ```sh

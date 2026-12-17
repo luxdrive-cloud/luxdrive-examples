@@ -3,6 +3,9 @@
 Small, runnable examples for the developer products of [LUXDrive](https://luxdrive.cloud) by Lucas Systems.
 Each folder stands on its own and has its own README.
 
+New here? **[Getting started](GETTING-STARTED.md)** walks you through choosing a product, the license, delivery,
+tokens and SDK installation, in the order you need them.
+
 | Folder | Product | What it shows |
 |---|---|---|
 | [`api/typescript`](api/typescript) | LUXDrive SDK | List your projects and the files in each, with `@luxdrive/sdk` |

@@ -1,0 +1,123 @@
+# Getting started with the LUXDrive SDK
+
+This guide covers everything you need to build your own product on LUXDrive, in the order you need it. The examples
+in this repository assume you have done the steps that apply to you.
+
+## 1. Choose where your product runs
+
+| You are building | You need | Server |
+|---|---|---|
+| An app or integration for a LUXDrive workspace hosted by us | A workspace on [luxdrive.cloud](https://luxdrive.cloud/pricing) and an API token. The REST API works from any language; the SDK packages come with a LUXDrive SDK subscription | `https://app.luxdrive.cloud` |
+| A product that ships with its own LUXDrive server (on your servers or your customer's) | A **LUXDrive SDK** edition: Core, Collaboration, Connector or AI & Inference, with the optional CAFM add-on | Your own LUXDrive server ([step 4](#4-install-your-luxdrive-server)) |
+| Drawings converted and shown in your own web app, outside LUXDrive | **DWG to LCSP Converter** (cloud or Self-Hosted) | None: see [`lcsp/`](lcsp) |
+| A language model fine-tuned on your own documents | **LUXConnector LLM Fine-Tuning** | None: see [`llm-finetune/`](llm-finetune) |
+
+What each edition includes, the named-user bands and the prices are in
+[Pricing](https://app.luxdrive.cloud/developers/pricing.html).
+
+## 2. Get a license
+
+- **Buy** an edition and a user band at [luxdrive.cloud/pricing#sdk](https://luxdrive.cloud/pricing#sdk). It is a
+  yearly subscription, charged at purchase.
+- **Developer license (free):** every module, 5 users and 1 server, for development and evaluation, never for
+  production. Ask for one at <admin@luxdrive.cloud> or on the [Enterprise](https://luxdrive.cloud/enterprise) page.
+
+Each license activates **2 servers** (production and standby). A Developer license activates 1.
+
+## 3. Take delivery
+
+After the payment you receive the e-mail **Take delivery of LUXDrive SDK**. Open its link, tick the confirmation and
+press **Receive the software**. The delivery page then shows:
+
+- your **license key** (`LXD-XXXX-XXXX-XXXX-XXXX`) and the signed **license file**;
+- the **packages**:
+
+  | File | What it is |
+  |---|---|
+  | `luxdrive-sdk-<version>.tgz` | TypeScript / JavaScript client (`@luxdrive/sdk`) |
+  | `luxdrive-embed-<version>.tgz` | Panels, embedded viewers and browser sign-in (`@luxdrive/embed`) |
+  | `luxdrive_sdk-<version>-py3-none-any.whl` | Python client (`luxdrive-sdk`) |
+  | `LuxDrive.Sdk.<version>.nupkg` | .NET client (`LuxDrive.Sdk`) |
+  | `SHA256SUMS.txt` | Checksums of the files above |
+
+Check each download before you use it:
+
+```sh
+sha256sum -c SHA256SUMS.txt                       # Linux / macOS
+Get-FileHash <file> -Algorithm SHA256             # Windows PowerShell
+```
+
+The mail never carries the key. Every later mail (a renewal, a new link) carries a new link, and the earlier link
+stops working.
+
+## 4. Install your LUXDrive server
+
+*Only for a product that ships with its own LUXDrive server.*
+
+The server package and its installation guide are being prepared and will appear on your delivery page and in the
+[developer portal](https://app.luxdrive.cloud/developers/). Until then, write to <admin@luxdrive.cloud> and we will
+set your server up with you.
+
+When it is installed, the server verifies its license file at every start, offline. It refuses to start when the
+signature is wrong, the license has expired, or the build is newer than the license's **maintenance until** date.
+
+## 5. Get a token
+
+Every request sends `Authorization: Bearer <token>` to the `/api/v1` API of your server.
+
+| Credential | Use it for | Where |
+|---|---|---|
+| Personal access token (`lxd_pat_...`) | Scripts, CI, your own tools, these examples | Web console: **Settings > Developer > Personal access tokens** |
+| OAuth app (Authorization Code + PKCE) | Apps other people sign in to | **Settings > Developer > Apps & service accounts** (administrators) |
+| Service account (Client Credentials) | Unattended integrations | Same screen; grant it project access like any user |
+
+Give a token only the scopes it needs. The examples here need `projects.read` and `files.read`; uploads add
+`files.write` and `versions.write`; the event feed needs `changes.read`. Every scope is listed in
+[Authentication](https://app.luxdrive.cloud/developers/authentication.html). A token never sees more than the account
+behind it.
+
+Keep tokens out of your code and out of Git: the examples read them from environment variables.
+
+## 6. Install an SDK
+
+The packages are files, not registry downloads. Put the file next to your project and install it from there:
+
+```sh
+# TypeScript / JavaScript (Node 18 or later)
+npm install ./luxdrive-sdk-1.0.0.tgz
+
+# Python (3.11 or later; a virtual environment is recommended)
+pip install ./luxdrive_sdk-1.0.0-py3-none-any.whl
+
+# .NET (8 or later): add the folder holding the .nupkg as a package source
+dotnet nuget add source ./packages --name luxdrive-local
+dotnet add package LuxDrive.Sdk --version 1.0.0
+```
+
+Another language? Generate a client from the OpenAPI contract at `/openapi/v1.json` on your server; see
+[SDKs](https://app.luxdrive.cloud/developers/sdks.html#any-other-language).
+
+## 7. Run an example
+
+| Start with | Then |
+|---|---|
+| [`api/typescript`](api/typescript), [`api/python`](api/python) or [`api/dotnet`](api/dotnet): list your projects and their files | [`webhooks/node`](webhooks/node): react to changes as they happen |
+
+Uploads, downloads, conversions and the event feed are described in
+[SDKs](https://app.luxdrive.cloud/developers/sdks.html). Examples for them are being added to this repository.
+
+## 8. When something goes wrong
+
+- Errors are JSON ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a stable `code`, for example
+  `insufficient_scope` (the token needs another scope) or `rate_limited` (wait for `Retry-After`).
+- The SDKs retry safe requests and rate limits for you. Send `Idempotency-Key` when you create and `If-Match` when you
+  change, so a retry never duplicates or overwrites; see
+  [Conventions](https://app.luxdrive.cloud/developers/conventions.html).
+- `404` also means "exists but this token may not see it".
+- Quote the `traceId` (also in the `X-LuxDrive-Trace-Id` header) when you contact us.
+
+## 9. Help
+
+- A problem with an example: open an issue in this repository.
+- Your account, license or delivery: <admin@luxdrive.cloud>.
+- Everything else: the [developer portal](https://app.luxdrive.cloud/developers/) and its Help.
