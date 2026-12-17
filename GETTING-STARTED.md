@@ -55,12 +55,21 @@ stops working.
 
 *Only for a product that ships with its own LUXDrive server.*
 
-The server package and its installation guide are being prepared and will appear on your delivery page and in the
-[developer portal](https://app.luxdrive.cloud/developers/). Until then, write to <admin@luxdrive.cloud> and we will
-set your server up with you.
+Download `luxdrive-server-<version>-win-x64.zip` from your delivery page, check it against `SHA256SUMS.txt`, and
+follow [Install your own LUXDrive server](https://app.luxdrive.cloud/developers/help/server-install.html). In short:
+Windows Server 2022 or later with IIS, the ASP.NET Core 9 Hosting Bundle, MySQL 8.0.32 or later, then one command:
 
-When it is installed, the server verifies its license file at every start, offline. It refuses to start when the
-signature is wrong, the license has expired, or the build is newer than the license's **maintenance until** date.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-LuxDriveServer.ps1 `
+  -PublicUrl https://drive.example.com -CertificateThumbprint <thumbprint> `
+  -LicenseFile C:\Downloads\luxdrive.license `
+  -TenantCode example -TenantName "Example Ltd" -AdminEmail it@example.com
+```
+
+The server verifies its license file at every start, offline. It refuses to start when the signature is wrong, the
+license has expired, or the build is newer than the license's **maintenance until** date.
+
+Then check it with [`server/Test-LuxDriveServer.ps1`](server) and point the examples at it with `LUXDRIVE_URL`.
 
 ## 5. Get a token
 

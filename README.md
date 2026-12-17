@@ -19,6 +19,7 @@ tokens and SDK installation, in the order you need them.
 | [`auth/service-account`](auth/service-account) | LUXDrive SDK | An unattended integration signed in with Client Credentials |
 | [`embed/panel`](embed/panel) | LUXDrive SDK | A browser app panel with OAuth (PKCE) sign-in and a LUXDrive viewer, with `@luxdrive/embed` |
 | [`cli/luxctl`](cli/luxctl) | LUXDrive SDK | Publish a build output from CI with the `luxctl` command line |
+| [`server`](server) | LUXDrive SDK | Check your own LUXDrive server after installing it, and that the examples reach it |
 | [`lcsp/cloud`](lcsp/cloud) | DWG to LCSP Converter | Convert a DWG with the Conversion API, wait, download the `.lcsp` |
 | [`lcsp/viewer`](lcsp/viewer) | DWG to LCSP Converter | Show an `.lcsp` drawing in a web page with the Viewer SDK |
 | [`lcsp/self-hosted`](lcsp/self-hosted) | DWG to LCSP Converter Self-Hosted | Convert a folder of drawings with `lcspc` |
