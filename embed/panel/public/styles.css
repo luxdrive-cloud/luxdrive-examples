@@ -1,0 +1,139 @@
+:root {
+  --bg: #ffffff;
+  --fg: #1b2433;
+  --muted: #6b7686;
+  --line: #e3e7ee;
+  --hover: #f3f5f9;
+  --active: #e6edf8;
+  --accent: #1f3a68;
+  --accent-fg: #ffffff;
+  --warn-bg: #fff6e0;
+  color-scheme: light;
+}
+
+/* LUXDrive sends its theme in the panel context; outside a panel, follow the OS. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #11161f;
+    --fg: #e6eaf1;
+    --muted: #94a0b2;
+    --line: #273042;
+    --hover: #1a2130;
+    --active: #22304a;
+    --accent: #7fa6e6;
+    --accent-fg: #0d1420;
+    --warn-bg: #3a3015;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #11161f;
+  --fg: #e6eaf1;
+  --muted: #94a0b2;
+  --line: #273042;
+  --hover: #1a2130;
+  --active: #22304a;
+  --accent: #7fa6e6;
+  --accent-fg: #0d1420;
+  --warn-bg: #3a3015;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+/* The display rules below would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.45 system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+button.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); }
+
+.status { margin: 0; padding: 6px 16px; background: var(--warn-bg); }
+
+.card.center {
+  max-width: 420px;
+  margin: 48px auto;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.pane { min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
+.pane:last-child { border-right: 0; }
+.pane h2 { margin: 0; padding: 10px 16px 6px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+
+.list { list-style: none; margin: 0; padding: 0 0 8px; }
+.list li { padding: 6px 16px; cursor: pointer; }
+.list li.muted { cursor: default; }
+
+.list li:hover:not(.muted), tbody tr:hover:not(.muted) { background: var(--hover); }
+.list li.active, tbody tr.active { background: var(--active); }
+
+.badge {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.breadcrumb { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 10px 16px; list-style: none; }
+.breadcrumb li + li::before { content: '/'; margin-inline-end: 4px; color: var(--muted); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 6px 16px; text-align: start; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--bg); font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
+td:first-child { overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+tbody tr { cursor: pointer; }
+
+.preview { display: flex; flex-direction: column; }
+.preview-title { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.viewer { flex: 1; min-height: 320px; }
+.viewer li { list-style: none; padding: 16px; }
+
+.callback { padding: 48px 16px; text-align: center; }
+
+/* Phone width: stack the panes. */
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; grid-auto-rows: auto; overflow: auto; }
+  .pane { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  th:nth-child(4), td:nth-child(4) { display: none; }
+}

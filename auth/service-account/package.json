@@ -1,0 +1,11 @@
+{
+  "name": "luxdrive-example-service-account",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node service-account.mjs"
+  },
+  "dependencies": {
+    "@luxdrive/sdk": "file:./luxdrive-sdk-1.0.0.tgz"
+  }
+}

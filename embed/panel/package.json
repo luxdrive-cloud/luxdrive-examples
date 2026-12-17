@@ -1,0 +1,11 @@
+{
+  "name": "luxdrive-example-panel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "@luxdrive/embed": "file:./luxdrive-embed-1.0.0.tgz"
+  }
+}

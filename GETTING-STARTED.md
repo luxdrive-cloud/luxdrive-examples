@@ -38,6 +38,7 @@ press **Receive the software**. The delivery page then shows:
   | `luxdrive-embed-<version>.tgz` | Panels, embedded viewers and browser sign-in (`@luxdrive/embed`) |
   | `luxdrive_sdk-<version>-py3-none-any.whl` | Python client (`luxdrive-sdk`) |
   | `LuxDrive.Sdk.<version>.nupkg` | .NET client (`LuxDrive.Sdk`) |
+  | `luxctl-<version>-windows-x64.zip`, `luxctl-<version>-linux-x64.tar.gz` | The `luxctl` command line for shells and CI |
   | `SHA256SUMS.txt` | Checksums of the files above |
 
 Check each download before you use it:
@@ -99,12 +100,17 @@ Another language? Generate a client from the OpenAPI contract at `/openapi/v1.js
 
 ## 7. Run an example
 
-| Start with | Then |
+| Goal | Example |
 |---|---|
-| [`api/typescript`](api/typescript), [`api/python`](api/python) or [`api/dotnet`](api/dotnet): list your projects and their files | [`webhooks/node`](webhooks/node): react to changes as they happen |
+| Check your token and see your projects | [`api/typescript`](api/typescript), [`api/python`](api/python), [`api/dotnet`](api/dotnet) |
+| Put files in and get them out | [`upload/typescript`](upload/typescript), [`upload/python`](upload/python), [`upload/dotnet`](upload/dotnet) |
+| React to changes | [`webhooks/node`](webhooks/node) (pushed to you) or [`events/typescript`](events/typescript) (you poll) |
+| Run without a person signed in | [`auth/service-account`](auth/service-account) |
+| An app inside the LUXDrive web console | [`embed/panel`](embed/panel) |
+| Shell scripts and CI | [`cli/luxctl`](cli/luxctl) |
 
-Uploads, downloads, conversions and the event feed are described in
-[SDKs](https://app.luxdrive.cloud/developers/sdks.html). Examples for them are being added to this repository.
+Conversions, drawing comparison and everything else are described in
+[SDKs](https://app.luxdrive.cloud/developers/sdks.html).
 
 ## 8. When something goes wrong
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project Browser</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="bar">
+    <strong data-i18n="title"></strong>
+    <span id="who" class="muted"></span>
+    <span class="spacer"></span>
+    <button id="open-content" type="button" class="ghost" hidden data-i18n="openContent"></button>
+    <button id="sign-out" type="button" class="ghost" hidden data-i18n="signOut"></button>
+  </header>
+
+  <p id="status" class="status" role="status" hidden></p>
+
+  <section id="signed-out" class="card center" hidden>
+    <p data-i18n="signInIntro"></p>
+    <button id="sign-in" type="button" data-i18n="signIn"></button>
+  </section>
+
+  <main id="signed-in" class="layout" hidden>
+    <nav class="pane projects">
+      <h2 data-i18n="projects"></h2>
+      <ul id="project-list" class="list"></ul>
+    </nav>
+    <section class="pane files">
+      <ol id="breadcrumb" class="breadcrumb"></ol>
+      <table>
+        <thead>
+          <tr><th data-i18n="name"></th><th data-i18n="version"></th><th data-i18n="size"></th><th data-i18n="updated"></th></tr>
+        </thead>
+        <tbody id="file-rows"></tbody>
+      </table>
+    </section>
+    <section class="pane preview">
+      <div id="preview-title" class="preview-title muted" data-i18n="pickFile"></div>
+      <div id="viewer" class="viewer"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
