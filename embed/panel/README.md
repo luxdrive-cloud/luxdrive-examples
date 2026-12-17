@@ -13,7 +13,7 @@ Plain HTML and ES modules on top of `@luxdrive/embed`: no framework, no build st
 
 ## 1. Run it
 
-Node 18 or later. Put `luxdrive-embed-1.0.0.tgz` from your delivery page in this folder, then:
+Node 18 or later. Put `luxdrive-embed-1.1.0.tgz` from your delivery page in this folder, then:
 
 ```sh
 npm install

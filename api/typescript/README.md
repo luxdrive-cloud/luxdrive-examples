@@ -2,7 +2,7 @@
 
 Node 18 or later.
 
-1. Put `luxdrive-sdk-1.0.0.tgz` from your delivery page in this folder, then `npm install`.
+1. Put `luxdrive-sdk-1.1.0.tgz` from your delivery page in this folder, then `npm install`.
 2. Create a personal access token in LUXDrive under Settings > Developer, with `projects.read` and `files.read`.
 3. Run it:
 

@@ -2,7 +2,7 @@
 
 Node 18 or later. Receives deliveries, checks the `X-LuxDrive-Signature` header with the SDK and prints each event.
 
-1. Put `luxdrive-sdk-1.0.0.tgz` from your delivery page in this folder, then `npm install`.
+1. Put `luxdrive-sdk-1.1.0.tgz` from your delivery page in this folder, then `npm install`.
 2. Make the receiver reachable over HTTPS (a reverse proxy or a tunnel) and create a webhook subscription that
    points at `https://<your host>/luxdrive`. Keep the secret it shows you.
 3. Run it:

@@ -8,7 +8,7 @@ system. The service account signs in with OAuth **Client Credentials** and lists
    and secret (`lxd_sk_...`, shown once).
 2. A service account sees **nothing** until it is given access to projects, the same way as a person: add it to a
    project with the role it needs.
-3. Put `luxdrive-sdk-1.0.0.tgz` from your delivery page in this folder, then `npm install`, then:
+3. Put `luxdrive-sdk-1.1.0.tgz` from your delivery page in this folder, then `npm install`, then:
 
 ```sh
 export LUXDRIVE_URL=https://app.luxdrive.cloud

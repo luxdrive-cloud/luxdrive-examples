@@ -77,7 +77,7 @@ for part_no in range(1, session.total_parts + 1):
 
 # 4. The commit. A large file may still be committing when the request returns: the server then answers 202 with
 #    retryAfterSeconds, and the SAME request, with the same Idempotency-Key, is repeated until it answers 200.
-#    luxdrive-sdk 1.0.0 does not know the 202 answer and raises UnexpectedStatus for it, so both forms are handled.
+#    luxdrive-sdk 1.1.0 models the 202 answer; 1.0.0 raised UnexpectedStatus for it. Both forms are handled.
 def commit_once(committing):
     try:
         response = complete_upload_session.sync_detailed(

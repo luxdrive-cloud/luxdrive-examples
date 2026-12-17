@@ -85,14 +85,14 @@ The packages are files, not registry downloads. Put the file next to your projec
 
 ```sh
 # TypeScript / JavaScript (Node 18 or later)
-npm install ./luxdrive-sdk-1.0.0.tgz
+npm install ./luxdrive-sdk-1.1.0.tgz
 
 # Python (3.11 or later; a virtual environment is recommended)
-pip install ./luxdrive_sdk-1.0.0-py3-none-any.whl
+pip install ./luxdrive_sdk-1.1.0-py3-none-any.whl
 
 # .NET (8 or later): add the folder holding the .nupkg as a package source
 dotnet nuget add source ./packages --name luxdrive-local
-dotnet add package LuxDrive.Sdk --version 1.0.0
+dotnet add package LuxDrive.Sdk --version 1.1.0
 ```
 
 Another language? Generate a client from the OpenAPI contract at `/openapi/v1.json` on your server; see

@@ -4,7 +4,7 @@ Node 18 or later. Reads `GET /api/v1/events` from a cursor, prints each change a
 `cursor.txt`, so a restart continues where it stopped. Use the feed when you cannot receive webhooks (no public
 HTTPS address) or to catch up after your webhook receiver was down.
 
-1. Put `luxdrive-sdk-1.0.0.tgz` from your delivery page in this folder, then `npm install`.
+1. Put `luxdrive-sdk-1.1.0.tgz` from your delivery page in this folder, then `npm install`.
 2. Create a personal access token under Settings > Developer with `changes.read`.
 3. Run it:
 

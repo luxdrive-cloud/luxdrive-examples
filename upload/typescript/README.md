@@ -3,7 +3,7 @@
 Node 18 or later. Creates a document in a folder, uploads the file in parts, commits the version, downloads it again
 and checks the SHA-256.
 
-1. Put `luxdrive-sdk-1.0.0.tgz` from your delivery page in this folder, then `npm install`.
+1. Put `luxdrive-sdk-1.1.0.tgz` from your delivery page in this folder, then `npm install`.
 2. Create a personal access token under Settings > Developer with `files.read`, `files.write` and `versions.write`.
 3. Find a project id and a folder node id with the [list-projects example](../../api/typescript) (the root node id
    of a project works), then run:

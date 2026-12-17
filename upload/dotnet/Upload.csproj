@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <!-- From your delivery page: put LuxDrive.Sdk.1.0.0.nupkg in ./packages (see nuget.config). -->
-    <PackageReference Include="LuxDrive.Sdk" Version="1.0.0" />
+    <!-- From your delivery page: put LuxDrive.Sdk.1.1.0.nupkg in ./packages (see nuget.config). -->
+    <PackageReference Include="LuxDrive.Sdk" Version="1.1.0" />
   </ItemGroup>
 </Project>

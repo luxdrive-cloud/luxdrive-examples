@@ -6,6 +6,6 @@
     "start": "node list-projects.mjs"
   },
   "dependencies": {
-    "@luxdrive/sdk": "file:./luxdrive-sdk-1.0.0.tgz"
+    "@luxdrive/sdk": "file:./luxdrive-sdk-1.1.0.tgz"
   }
 }
