@@ -2,7 +2,7 @@
 
 Node 18 or later.
 
-1. Put `luxdrive-lcsp-viewer-0.1.0.tgz` from your delivery page in this folder, then `npm install`.
+1. Put `luxdrive-lcsp-viewer-0.2.0.tgz` from your delivery page in this folder, then `npm install`.
 2. Put two files in `public/`:
    - `drawing.lcsp`: a converted drawing (see [cloud](../cloud) or [self-hosted](../self-hosted));
    - `viewer.luxdrive.license`: the license file from your delivery page. `localhost` is always allowed, so it works

@@ -7,7 +7,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@luxdrive/lcsp-viewer": "file:./luxdrive-lcsp-viewer-0.1.0.tgz"
+    "@luxdrive/lcsp-viewer": "file:./luxdrive-lcsp-viewer-0.2.0.tgz"
   },
   "devDependencies": {
     "vite": "^7.0.0"
