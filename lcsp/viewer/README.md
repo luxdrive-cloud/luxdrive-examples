@@ -1,6 +1,6 @@
 # Show a drawing with the Viewer SDK
 
-Node 18 or later.
+Node 20.19 or later, or 22.12 or later (Vite 7 needs it).
 
 1. Put `luxdrive-lcsp-viewer-0.2.0.tgz` from your delivery page in this folder, then `npm install`.
 2. Put two files in `public/`:
