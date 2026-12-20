@@ -67,8 +67,9 @@ above.
 The architecture of the same building, exported again with the current add-in in Revit 2027: of its 133 doors, 113 join
 two rooms, 14 one and 6 none. All 240 of those relations lead to a room on the door's own storey whose box is within
 300 mm of the door's. That shows the two belong together; it was not compared with a plan by eye. 18 of the 113 rooms
-are reached by no door. The structural and services models were not exported again, so matching storeys by elevation
-across documents has been tested only on small hand-written exports.
+are reached by no door. The services model, exported again with its levels, now shares the architecture's storeys from
+the pit to the roof; one of its levels has no counterpart there and stays its own. The structural model was not
+exported again.
 
 ## Validate
 

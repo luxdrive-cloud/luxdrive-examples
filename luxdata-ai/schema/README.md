@@ -87,7 +87,7 @@ apart in this version. `footprint` is `null` when the room has no volume to read
 read at all.
 
 When a building comes as several files, the first one given is the primary source and its site, building and
-storeys are the dataset's. The other files' copies are matched to them - storeys by elevation, within 0.05 m - and
+storeys are the dataset's. The other files' copies are matched to them - the nearest storey by elevation, within 0.05 m - and
 listed under `aliases`. A storey that matches none is added as its own storey and reported in the manifest's
 `notes`.
 

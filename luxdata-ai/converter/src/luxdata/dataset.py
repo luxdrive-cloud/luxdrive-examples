@@ -151,13 +151,16 @@ def _match_space(record: dict, spaces: dict[str, dict], by_kind) -> dict | None:
     if kind == "storey":
         elevation = (record.get("elevation_m") or {}).get("value")
         if elevation is not None:
-            near = [
-                c for c in by_kind("storey")
-                if (c.get("elevation_m") or {}).get("value") is not None
-                and abs(c["elevation_m"]["value"] - elevation) <= STOREY_TOLERANCE_M
-            ]
-            if len(near) == 1:
-                return near[0]
+            near = sorted(
+                ((round(abs(c["elevation_m"]["value"] - elevation), 4), c) for c in by_kind("storey")
+                 if (c.get("elevation_m") or {}).get("value") is not None),
+                key=lambda pair: pair[0],
+            )
+            near = [pair for pair in near if pair[0] <= STOREY_TOLERANCE_M]
+            # Revit models keep datums (ground line, benchmark) centimetres from the ground floor: the
+            # nearest one is meant. Two at the same distance are left to the name.
+            if near and (len(near) == 1 or near[0][0] < near[1][0]):
+                return near[0][1]
         named = [c for c in by_kind("storey") if c["name"] and c["name"] == record["name"]]
         return named[0] if len(named) == 1 else None
     return None

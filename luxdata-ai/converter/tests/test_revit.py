@@ -144,3 +144,17 @@ def test_a_published_folder_stands_for_its_exports(tmp_path):
     for name in ("m.extract.json", "m.rooms.json", "m.properties.json"):
         (tmp_path / name).write_text("{}", encoding="utf-8")
     assert [p.name for p in files_of(tmp_path)] == ["m.extract.json", "m.rooms.json"]
+
+
+def test_a_storey_is_matched_to_the_nearest_level_and_not_to_a_datum_beside_it(tmp_path):
+    arc = {**EXTRACT, "levels": [*EXTRACT["levels"], {"uniqueId": "datum", "name": "Average ground", "elevationMm": 70}]}
+    services = {
+        "document": {**DOCUMENT, "projectInfoUniqueId": "pi-02"}, "units": EXTRACT["units"],
+        "levels": [{"uniqueId": "lv-mep", "name": "1F", "elevationMm": 100}],
+        "assets": [{**asset("duct", "OST_DuctCurves", (0, 0, 2000), (1000, 200, 2200)), "level": "1F"}],
+    }
+    (tmp_path / "mep.json").write_text(json.dumps(services), encoding="utf-8")
+    (tmp_path / "arc.json").write_text(json.dumps(arc, ensure_ascii=False), encoding="utf-8")
+    dataset = merge(read_revit([("arc", tmp_path / "arc.json"), ("mep", tmp_path / "mep.json")]), "test", "Test")
+    assert {s["space_id"] for s in dataset["spaces"] if s["kind"] == "storey"} == {"rvt:lv1", "rvt:datum"}
+    assert next(e for e in dataset["entities"] if e["entity_id"] == "rvt:duct")["storey"] == "rvt:lv1"
