@@ -1,0 +1,12 @@
+{
+  "floor": 2,
+  "building": ["ceiling", "floor", "wall", "door", "window", "stairs"],
+  "matrix": null,
+  "names": {
+    "0": "unassigned", "1": "ceiling", "2": "floor", "3": "wall", "4": "door", "5": "window", "6": "desk", "7": "chair",
+    "8": "cabinet", "9": "mobile cabinet", "10": "shelf", "11": "vents", "12": "water tank", "13": "bin", "14": "box",
+    "15": "board", "16": "computer", "17": "screen", "18": "printer", "19": "vest", "20": "switch", "21": "paper dispenser",
+    "22": "alcohol dispenser", "23": "cable", "24": "phone", "25": "robot", "26": "water kettle", "27": "stairs", "28": "ladder",
+    "29": "oil heater", "30": "divider", "31": "hanger", "32": "fan", "33": "water dispenser"
+  }
+}

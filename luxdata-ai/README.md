@@ -44,6 +44,8 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | One storey as an OpenUSD scene with collision shapes and door hinges | Working for IFC, with tests. Passes OpenUSD's own validators, and all 37 door leaves of two sample storeys open and shut in MuJoCo. Leaf mass, opening angle and the gap around a leaf are assumed |
 | Virtual camera, depth, object index and lidar along a walk through a storey, with OpenLABEL labels | Working for IFC, with tests. Checked against rays cast without the renderer. Ideal sensors, plain colours and made-up lamps; not compared with a real sensor |
 | Runs of a simple robot from room to room, with state, action and a distance scan | Working for IFC, with tests. Moved by its speeds, without a physics engine. [`lerobot-export/`](lerobot-export/) writes them as a LeRobotDataset v3.0 and reads them back |
+| Bulk rendering of the samples on a rented GPU ([`bulk/`](bulk/)) | Done once: 3,000 views for US$1.53 |
+| Comparison with a real laser scan ([`field/`](field/)) | One storey of one laboratory, against a model of the place as it is |
 
 Two things to know before you start:
 
