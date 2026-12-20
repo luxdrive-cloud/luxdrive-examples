@@ -22,8 +22,8 @@ MAX_LISTED = 50
 
 
 def schema_dir() -> Path:
-    """schema/v0.2 of this checkout: the specification is the single copy, beside the converter."""
-    folder = Path(__file__).resolve().parents[3] / "schema" / "v0.2"
+    """schema/v0.3 of this checkout: the specification is the single copy, beside the converter."""
+    folder = Path(__file__).resolve().parents[3] / "schema" / "v0.3"
     if not folder.is_dir():
         raise FileNotFoundError(f"the schemas are not at {folder}; run luxdata from a checkout of luxdata-ai")
     return folder
@@ -101,6 +101,57 @@ def summarise(dataset: dict) -> dict:
     }
     if dataset.get("manifest", {}).get("space_graph"):
         result["space_graph"] = _graph_summary(dataset)
+    if any(r.get("type") == "connected_to" for r in relations):
+        result["services"] = _services_summary(dataset)
+    if dataset.get("manifest", {}).get("structure"):
+        result["structure"] = _structure_summary(dataset)
+    return result
+
+
+def _services_summary(dataset: dict) -> dict:
+    from . import services
+
+    neighbours = services.network(dataset)
+    seen, groups = set(), []
+    for start in sorted(neighbours):
+        if start in seen:
+            continue
+        size, queue = 0, [start]
+        seen.add(start)
+        while queue:
+            current = queue.pop()
+            size += 1
+            for following in neighbours[current]:
+                if following not in seen:
+                    seen.add(following)
+                    queue.append(following)
+        groups.append(size)
+    entities = dataset.get("entities", [])
+    connections = [r for r in dataset.get("relations", []) if r.get("type") == "connected_to"]
+    valves = [e for e in entities if e.get("semantic", {}).get("class") == "Valve"]
+    return {
+        "connections": len(connections),
+        "connections_with_flow_direction": sum(1 for r in connections if (r.get("detail") or {}).get("flow") == "source_to_target"),
+        "objects_connected": len(neighbours),
+        "objects_with_ports_joined_to_nothing": sum(1 for e in entities if (e.get("ports") or {}).get("unconnected", 0) > 0),
+        "networks": len(groups),
+        "largest_networks": sorted(groups, reverse=True)[:5],
+        "valves": len(valves),
+        "valves_that_shut": sum(1 for v in valves if services.shuts(v) is True),
+        "valves_of_unstated_type": sum(1 for v in valves if services.shuts(v) is None),
+    }
+
+
+def _structure_summary(dataset: dict) -> dict:
+    carried: Counter = Counter()
+    for record in dataset.get("relations", []):
+        if record.get("type") == "supported_by":
+            carried[record.get("source")] += 1
+    result: dict = {"supports": sum(carried.values())}
+    for name in ("Column", "Beam", "Slab", "Wall"):
+        members = [e for e in dataset.get("entities", []) if e.get("semantic", {}).get("class") == name and e.get("geometry")]
+        result[f"{name.lower()}s"] = len(members)
+        result[f"{name.lower()}s_resting_on_something"] = sum(1 for e in members if carried[e["entity_id"]])
     return result
 
 
@@ -231,8 +282,21 @@ def validate(dataset: dict, validators: dict[str, Draft202012Validator] | None =
         if kind == "open_to" and not {record.get("source"), record.get("target")} <= rooms and \
                 {record.get("source"), record.get("target")} <= known:
             report.error("graph", f"relations[{index}]", "open_to must join two rooms")
-        if kind in ("connects", "open_to") and record.get("value_source") == "design":
+        if kind in ("connects", "open_to", "supported_by") and record.get("value_source") == "design":
             report.warn("graph_source", f"relations[{index}]", "a worked-out relation should not say 'design'")
+    for record in entities:
+        unconnected = (record.get("ports") or {}).get("unconnected", 0)
+        if unconnected:
+            report.warn(
+                "port_joined_to_nothing", f"entities:{record.get('entity_id')}",
+                f"{unconnected} of its {record['ports']['count']} ports are joined to nothing in the model",
+            )
+    if manifest.get("structure"):
+        resting = {r.get("source") for r in relations if r.get("type") == "supported_by"}
+        for record in entities:
+            name = record.get("semantic", {}).get("class")
+            if name in ("Column", "Beam") and record.get("geometry") and record.get("entity_id") not in resting:
+                report.warn("nothing_below", f"entities:{record.get('entity_id')}", f"no support was found under this {name.lower()}")
     if manifest.get("space_graph"):
         from . import space_graph
 

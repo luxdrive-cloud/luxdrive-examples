@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/relation.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.3/relation.schema.json",
   "title": "LUXData relation (one line of relations.jsonl)",
   "type": "object",
   "required": [
@@ -12,14 +12,16 @@
   "additionalProperties": false,
   "properties": {
     "type": {
-      "description": "Read as: source <type> target. 'connects': the source (a door, a stair, a lift) gives passage into the target room. 'open_to': the two rooms are not walled off from each other; written once per pair.",
+      "description": "Read as: source <type> target. 'connects': the source (a door, a stair, a lift) gives passage into the target room. 'open_to': the two rooms are not walled off from each other; written once per pair. 'connected_to': two building-services objects are joined at a port; from source to target when the ports state a flow direction. 'supported_by': the source rests on the target.",
       "enum": [
         "contains",
         "part_of",
         "hosted_by",
         "member_of",
         "connects",
-        "open_to"
+        "open_to",
+        "connected_to",
+        "supported_by"
       ]
     },
     "source": {

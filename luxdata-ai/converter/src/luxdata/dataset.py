@@ -72,6 +72,13 @@ def merge(sources: list[SourceModel], dataset_id: str, name: str, created_at: st
         for record in source.relations:
             relations.append({**record, "source": resolve(record["source"]), "target": resolve(record["target"])})
 
+    # What rests on what is worked out over the whole building: the columns may be in one
+    # file and the slabs they carry in another.
+    from . import structure
+
+    support_relations = structure.supports(list(entities.values()))
+    relations.extend(support_relations)
+
     # A relation between two aliased spaces now repeats one of the primary's; one entity can
     # also be filed twice. Keep each (type, source, target) once, and none that points at itself.
     unique: dict[tuple, dict] = {}
@@ -117,6 +124,12 @@ def merge(sources: list[SourceModel], dataset_id: str, name: str, created_at: st
             "method": space_graph.METHOD,
             "probe_distances_m": list(space_graph.PROBE_DISTANCES_M),
             "probe_height_m": space_graph.PROBE_HEIGHT_M,
+        }
+    if support_relations:
+        manifest["structure"] = {
+            "method": structure.METHOD,
+            "contact_tolerance_m": structure.CONTACT_TOLERANCE_M,
+            "min_overlap_m2": structure.MIN_OVERLAP_M2,
         }
     if notes:
         manifest["notes"] = notes

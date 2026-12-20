@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/space.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.3/space.schema.json",
   "title": "LUXData space (one line of spaces.jsonl)",
   "type": "object",
   "required": [

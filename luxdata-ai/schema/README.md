@@ -1,13 +1,13 @@
-# LUXData dataset specification 0.2
+# LUXData dataset specification 0.3
 
 A LUXData dataset describes one building as records a program can use: where the spaces are, what objects there
 are, what each one is, and how they relate. Every record keeps the identifier of the BIM object it came from, and
 every value says where it comes from.
 
-This is version 0.2: the **as-designed** state, read from the model, with the relations the model states itself
-and the **space graph** - which rooms each door, stair and open passage joins - worked out from geometry and marked
-as inferred. What a beam rests on and what closing a valve isolates come in later versions. The JSON Schemas are in
-[`v0.2/`](v0.2); what changed since 0.1 is at the [end](#changes).
+This is version 0.3: the **as-designed** state, read from the model. It holds the relations the model states
+itself, including how the building services are joined at their ports, and two things worked out from geometry and
+marked as inferred: the **space graph** (which rooms each door, stair and open passage joins) and **what rests on
+what**. The JSON Schemas are in [`v0.3/`](v0.3); what changed between versions is at the [end](#changes).
 
 ## Files
 
@@ -15,14 +15,14 @@ A dataset is a folder:
 
 | File | Holds | Schema |
 |---|---|---|
-| `dataset.json` | The manifest: version, sources, units, coordinate frame, counts | [`dataset.schema.json`](v0.2/dataset.schema.json) |
-| `spaces.jsonl` | Site, buildings, storeys and rooms, one per line | [`space.schema.json`](v0.2/space.schema.json) |
-| `entities.jsonl` | Objects and systems, one per line | [`entity.schema.json`](v0.2/entity.schema.json) |
-| `relations.jsonl` | Relations between them, one per line | [`relation.schema.json`](v0.2/relation.schema.json) |
+| `dataset.json` | The manifest: version, sources, units, coordinate frame, counts | [`dataset.schema.json`](v0.3/dataset.schema.json) |
+| `spaces.jsonl` | Site, buildings, storeys and rooms, one per line | [`space.schema.json`](v0.3/space.schema.json) |
+| `entities.jsonl` | Objects and systems, one per line | [`entity.schema.json`](v0.3/entity.schema.json) |
+| `relations.jsonl` | Relations between them, one per line | [`relation.schema.json`](v0.3/relation.schema.json) |
 
 The record files are JSON Lines (UTF-8, one JSON object per line), sorted by identifier, so that a large building
 can be read a line at a time and two runs on the same input give the same files.
-[`common.schema.json`](v0.2/common.schema.json) holds the definitions the others share.
+[`common.schema.json`](v0.3/common.schema.json) holds the definitions the others share.
 
 ## Rules
 
@@ -103,6 +103,10 @@ An entity is an object of the building, or a system. It has:
 - `dimensions`, `materials`, `properties` where the model has them. `properties` in this version are `is_external`,
   `load_bearing` and `fire_rating`, read from the `Pset_…Common` property sets.
 
+A building-services object also has `ports`: how many connection points it has (`count`) and how many of them are
+joined to nothing in the model (`unconnected`). An unconnected port is an open end: the line may go on outside the
+model, or the model may be unfinished there.
+
 Openings, distribution ports, annotations and grids are not entities.
 
 ### Classes
@@ -172,8 +176,10 @@ Read as: `source` `type` `target`.
 | `part_of` | An entity is a part of another entity | `IfcRelAggregates` |
 | `hosted_by` | A door or window sits in an opening of the target | `IfcRelFillsElement`, `IfcRelVoidsElement` |
 | `member_of` | An entity belongs to a system | `IfcRelAssignsToGroup` |
+| `connected_to` | Two building-services objects are joined at a port | `IfcRelConnectsPorts` |
 | `connects` | A door, stair, ramp or lift gives passage into a room | worked out: the space graph |
 | `open_to` | Two rooms are not walled off from each other; written once per pair | worked out: the space graph |
+| `supported_by` | An object rests on another | worked out: structure |
 
 Every relation carries `value_source` and `basis`. Each (type, source, target) appears once. A worked-out relation
 has `value_source` `inferred` and a `detail` with the numbers behind it.
@@ -200,6 +206,48 @@ leave it out), so it is worked out:
 geometrically possible in the design. It does not say a door is unlocked, opens, or is wide enough for a given
 robot: a door's `dimensions` are the overall size in the model, not a clear width.
 
+### Building services
+
+`connected_to` is the model's own statement: two objects whose ports the model joins. Where one port is a source
+and the other a sink, the relation runs from the source's object to the sink's and `detail.flow` is
+`source_to_target`; otherwise the two are written in identifier order and `detail.flow` is `not_stated`. The
+direction is what the ports say, which is how the model was drawn and not a measured flow.
+
+From these relations a reader can ask what shuts an object off: spread from it along the connections and stop at
+every valve. `luxdata isolate` does this. It treats as shutting every valve except the types that let flow pass
+one way, relieve it or mix it (`CHECK`, `SAFETY`, `PRESSURERELIEF`, `PRESSUREREDUCING`, `AIRRELEASE`,
+`ANTIVACUUM`, `MIXING`, `DIVERTING`, `CHANGEOVER`, `COMMISSIONING`, `DOUBLEREGULATING`, `REGULATING`,
+`DRAWOFFCOCK`). A valve whose type the model does not state is used and reported as such. The answer is a property
+of the drawing: it does not know which valves exist on site, whether they hold, or what else feeds the section.
+
+### Structure
+
+`supported_by` is worked out from the objects' boxes and is the crudest part of this version. B supports A when
+B starts at least 0.1 m below A's underside, reaches up to it (within 0.06 m) or runs through it, and the two
+overlap in plan by at least 0.01 m². A beam also rests on a column or wall it meets at the face (within 0.05 m),
+because beams are usually drawn between their supports.
+
+| What is carried | By |
+|---|---|
+| `Slab` | `Column`, `Wall`, `Beam`, `Footing`, `Pile` |
+| `Beam` | `Column`, `Wall` |
+| `Column` | `Slab`, `Footing`, `Pile`, `Column`, `Beam`, `Wall` |
+| `Wall` | `Slab`, `Footing`, `Pile`, `Wall`, `Beam` |
+| `Footing` | `Pile` |
+
+`detail` has the plan overlap (`overlap_m2`, 0 for a beam meeting a face) and the vertical gap (`gap_m`, negative
+when the support runs into or through what it carries). Know its limits before using it:
+
+- **Every wall that reaches a slab is credited as a support**, including light partitions. Where the model states
+  whether the support is load-bearing, `detail.support_stated_load_bearing` passes that on, so the relations the
+  model calls non-bearing can be dropped. Many models do not state it, or state `false` for every wall.
+- The boxes are axis-aligned. An object that runs diagonally in plan, or an L-shaped slab, can be credited with a
+  support it only passes near.
+- A beam is never said to rest on a slab or another beam, and a slab never on a slab.
+- Nothing here knows about loads or connections. It answers "what is under this", not "what carries this".
+
+`dataset.json` records the method and the tolerances under `structure`.
+
 ## Checks
 
 `luxdata validate` reports errors and warnings.
@@ -225,16 +273,23 @@ robot: a door's `dimensions` are the overall size in the model, not a clear widt
 | `door_joins_no_room` | A door that stands at the edge of no room |
 | `room_unreached` | A room no door, stair or open passage leads to (a shaft, or a lift with no modelled door) |
 | `graph_source` | A worked-out relation that says `design` |
+| `port_joined_to_nothing` | A building-services object with a port the model joins to nothing |
+| `nothing_below` | A column or beam under which no support was found |
 
 A dataset with no errors is consistent with this specification. It is not thereby correct: the checks cannot tell
 whether the model matches the building.
 
-## Not in 0.2
+## Not in 0.3
 
-Structural support relations, pipe and duct connectivity, clear widths and thresholds, physical properties (mass,
-friction, joints), affordances, observed state (open, locked), and the as-built, as-observed and predicted states.
+Pipe sizes, media and capacities; clear widths and thresholds; physical properties (mass, friction, joints);
+affordances; observed state (open, locked, valve position); and the as-built, as-observed and predicted states.
 
 ## Changes
+
+**0.3** (2026-12-20)
+- Relation `connected_to` with `detail.flow`; `ports` on building-services objects.
+- Relation `supported_by`; `structure` in `dataset.json`.
+- Warnings `port_joined_to_nothing`, `nothing_below`.
 
 **0.2** (2026-12-20)
 - Relations `connects` and `open_to`, with `detail`; the space graph.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/dataset.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.3/dataset.schema.json",
   "title": "LUXData dataset manifest (dataset.json)",
   "type": "object",
   "required": [
@@ -19,7 +19,7 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "dataset_id": {
       "type": "string",
@@ -304,6 +304,27 @@
           }
         },
         "probe_height_m": {
+          "type": "number"
+        }
+      }
+    },
+    "structure": {
+      "description": "Present when support relations were worked out: how, and with which settings.",
+      "type": "object",
+      "required": [
+        "method",
+        "contact_tolerance_m",
+        "min_overlap_m2"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "contact_tolerance_m": {
+          "type": "number"
+        },
+        "min_overlap_m2": {
           "type": "number"
         }
       }

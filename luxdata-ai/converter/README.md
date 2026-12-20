@@ -2,11 +2,16 @@
 
 Reads the IFC files of one building and writes a LUXData dataset: spaces, entities and relations, with the BIM
 identifier on every record and the source on every value. The format is the
-[dataset specification 0.2](../schema/README.md).
+[dataset specification 0.3](../schema/README.md).
 
-It writes what the model states, and works out one thing the model usually does not state: the **space graph** -
-which rooms each door and stair joins, and which rooms are open to each other - so that a route from one room to
-another can be listed. Support relations and pipe connectivity are not worked out yet.
+It writes what the model states, including how the building services are joined at their ports, and works out
+two things the model usually does not state:
+
+- the **space graph**: which rooms each door and stair joins and which rooms are open to each other, so that a
+  route from one room to another can be listed;
+- **what rests on what**, from the objects' boxes: a first, crude reading (see its limits in the specification).
+
+With the services network it can also answer which valves shut an object off.
 
 ## Install
 
@@ -76,6 +81,44 @@ luxdata compare out\digital-hub ..\samples\digital_hub\reference\e01_doors.json
 
 holds the door-to-room connections against a reference and prints precision, recall and F1 over (door, room) pairs.
 
+## Shutting off a part of the services
+
+```powershell
+luxdata isolate out\digital-hub ifc:0KDl_Pd9bF6RK3eO7wIX_z
+```
+
+```
+to shut off SpaceHeater RADIATOR ifc:0KDl_Pd9bF6RK3eO7wIX_z  Heizkörper Plan Ventil Unten:Rechts:7413411  [E00_OKRD]
+close 2 valves:
+  Valve ifc:3xZIHu$zHEXugu3xVQCDrC  Kugelhahn DN 10 - 50 - Gewinde:DN 15 1/2":7627010  [E00_OKRD]   (type not stated in the model: check that it shuts)
+  Valve ifc:3xZIHu$zHEXugu3xVQCDrS  Kugelhahn DN 10 - 50 - Gewinde:DN 15 1/2":7627026  [E00_OKRD]   (type not stated in the model: check that it shuts)
+shut off with it: 77 objects (38 PipeSegment, 36 PipeFitting, 3 SpaceHeater)
+  SpaceHeater RADIATOR ifc:0KDl_Pd9bF6RK3eO7wIXui  Heizkörper Plan Ventil Unten:Rechts:7413554  [E00_OKRD]
+  SpaceHeater RADIATOR ifc:0KDl_Pd9bF6RK3eO7wIY3f  Heizkörper Plan Ventil Unten:Rechts:7414263  [E00_OKRD]
+```
+
+It spreads from the object along `connected_to` and stops at every valve that shuts. The valves reached are the
+ones to close; what was passed on the way goes off with the object. `--json` prints the same as data. This reads
+the drawing: it does not know the valves on site.
+
+## What an object rests on
+
+```powershell
+luxdata supports out\digital-hub ifc:0YVU7tDBX86u6UVVsSmcTA
+```
+
+```
+Beam BEAM ifc:0YVU7tDBX86u6UVVsSmcTA  STB Träger - rechteckig:STB 250 x 500:2418820  [E00_OKRD]
+  rests on:
+    Column COLUMN ifc:3BmeJtEDj3AQO77Os2w6b_  STB Stütze - rechteckig:STB 250 x 250:2396170  [E00_OKRD]
+    Column COLUMN ifc:3BmeJtEDj3AQO77Os2w7Qn  STB Stütze - rechteckig:STB 250 x 250:2396101  [E00_OKRD]
+    which rest on:
+      Slab FLOOR ifc:3BmeJtEDj3AQO77Os2w6hN  Geschossdecke:STB 220:2397091  [E00_OKRD]
+      ...
+```
+
+follows `supported_by` downwards, level by level.
+
 ## What comes out
 
 ```json
@@ -100,15 +143,15 @@ converted with geometry on 2026-12-20:
 
 | | |
 |---|---|
-| Records | 14,500: 69 spaces, 4,893 entities, 9,537 relations, and the manifest |
+| Records | 19,397: 69 spaces, 4,893 entities, 14,434 relations, and the manifest |
 | Spaces | 1 site, 1 building, 3 storeys, 64 rooms, every room with a footprint. Each of the site, the building and the storeys has 3 aliases: the three services files' copies were matched to the architectural model's |
 | Entities by domain | 4,115 building services, 384 architecture, 179 structure, 65 systems, 150 other |
-| Relations | 4,896 `contains`, 4,266 `member_of`, 136 `connects`, 128 `part_of`, 109 `hosted_by`, 2 `open_to` |
+| Relations | 4,896 `contains`, 4,266 `member_of`, 4,208 `connected_to`, 689 `supported_by`, 136 `connects`, 128 `part_of`, 109 `hosted_by`, 2 `open_to` |
 | Schema errors, duplicate identifiers, missing references | 0 |
-| Warnings | 150 `unclassified` (parking bays, markings, trees and the like, modelled as `IfcBuildingElementProxy`), 8 `no_geometry`, 6 `room_unreached`, 4 `door_proportions` |
+| Warnings | 150 `unclassified` (parking bays, markings, trees and the like, modelled as `IfcBuildingElementProxy`), 60 `port_joined_to_nothing`, 8 `no_geometry`, 6 `room_unreached`, 4 `door_proportions` |
 | Objects with a bounding box | 4,820 of 4,828 |
-| Time | 170 s to convert, 2 s to validate, on a desktop PC |
-| Second run | The three record files were byte-identical (checked on the architectural file) |
+| Time | 165 s to convert, 2 s to validate, on a desktop PC |
+| Second run | The three record files were byte-identical (checked on the architectural file, with specification 0.2) |
 
 The space graph of the same dataset:
 
@@ -121,18 +164,26 @@ The space graph of the same dataset:
 | Rooms nothing leads to | 6: two lifts and four service shafts. The model has no lift object and no lift door |
 | Against the reference (upper storey, 25 doors, 50 door-room pairs) | 50 of 50 correct: precision 1.0, recall 1.0, F1 1.0 |
 
-A second building, [Fantasy Office Building 1](../samples) (one architectural file, 13 MB), converted in 16 s:
+The building services:
 
 | | |
 |---|---|
-| Records | 4,923, with no schema errors, duplicate identifiers or missing references |
-| Doors | 34: 26 join two rooms, 8 join one, 0 join none. Every probe landed at 0.15 m |
-| Rooms that can reach each other | The largest group is 4 of 44 rooms, in 18 groups |
+| Connections | 4,208 between 4,097 objects; 3,886 of them with a flow direction stated by the ports |
+| Networks | 4, of 1,795, 1,310, 962 and 30 objects. The heating file alone is one network of 1,795 |
+| Objects with a port joined to nothing | 60 |
+| Valves | 68: 36 of a type that shuts, 20 with no type stated, 12 that do not shut (check, mixing, pressure-reducing) |
+| Shut-off sections around the 63 radiators | Each is bounded by exactly 2 valves and holds 59 to 120 objects (median 84). 70 of the 126 bounding valves have no type stated in the model |
 
-The doors were placed, but the graph is in pieces: this model has rooms for its four wings and their toilets and
-none for the corners, cores and stairs between them. The space graph is only as connected as the model's rooms.
-The validator shows it (`rooms_in_largest_group`, `groups` in the report's summary); it cannot repair it. There is
-no reference for this building, so the door connections were looked at on the plan and not counted.
+What rests on what:
+
+| | |
+|---|---|
+| Support relations | 689 |
+| Columns with something under them | 62 of 62 |
+| Beams | 14 of 14, each on two columns |
+| Slabs | 14 of 23. The other 9 are the base slab and ground layers, and 5 stair landings (stairs are not supports in this version) |
+| Walls | 171 of 178 |
+| Supports the model itself calls load-bearing | 127 of 689. The other 562 have a support the model calls non-bearing: this model states `LoadBearing = false` for every wall, the concrete ones included |
 
 What these numbers do and do not say:
 
@@ -140,7 +191,25 @@ What these numbers do and do not say:
 - The reference was read from a plan drawn from the same model geometry, by the converter's developer. It checks
   the reasoning, not the model against the building, and one storey of one building is not a measure of how the
   method does elsewhere.
+- The services numbers describe the model's ports. That every radiator sits between two valves is a property of
+  how this model was drawn; nothing was compared with the building or with a schematic.
+- The support relations were not checked against anything. Their counts show the rule finds something under most
+  objects, not that what it finds carries them: slabs come out resting on light partition walls.
 - Nobody has checked a sample of the objects' classes against the building yet.
+
+A second building, [Fantasy Office Building 1](../samples) (one architectural file, 13 MB), converted in 16 s:
+
+| | |
+|---|---|
+| Records | 5,159, with no schema errors, duplicate identifiers or missing references |
+| Doors | 34: 26 join two rooms, 8 join one, 0 join none. Every probe landed at 0.15 m |
+| Rooms that can reach each other | The largest group is 4 of 44 rooms, in 18 groups |
+| Supports | 236: all 34 columns and all 8 beams have something under them, 14 of 18 slabs, 62 of 64 walls |
+
+The doors were placed, but the graph is in pieces: this model has rooms for its four wings and their toilets and
+none for the corners, cores and stairs between them. The space graph is only as connected as the model's rooms.
+The validator shows it (`rooms_in_largest_group`, `groups` in the report's summary); it cannot repair it. There is
+no reference for this building, so the door connections were looked at on the plan and not counted.
 
 ## Tests
 
@@ -150,8 +219,9 @@ python -m pytest -q
 
 The tests build a small building with IfcOpenShell, so they need no model file. They cover the conversion, the
 merge of two source files with different units, the validator's errors and warnings, that the class table in
-the specification is the converter's, and the space graph on shapes small enough to check by hand (doors in
-straight and turned walls, outside doors, stairs, open and partitioned edges, routes).
+the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
+straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
+and port connections and isolation on a small network.
 
 ## Layout
 
@@ -163,5 +233,7 @@ straight and turned walls, outside doors, stairs, open and partitioned edges, ro
 | `src/luxdata/space_graph.py` | Room footprints, which rooms doors, stairs and open passages join, routes |
 | `src/luxdata/plan.py` | The SVG plan of a storey |
 | `src/luxdata/reference.py` | Comparison with a reference graph |
+| `src/luxdata/structure.py` | What rests on what, from the boxes |
+| `src/luxdata/services.py` | The services network read back from a dataset; which valves shut an object off |
 | `src/luxdata/validate.py` | Schema and consistency checks |
 | `src/luxdata/cli.py` | The `luxdata` command |

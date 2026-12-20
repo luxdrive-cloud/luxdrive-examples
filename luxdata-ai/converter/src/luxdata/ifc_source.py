@@ -227,6 +227,38 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
             if member_id in kept:
                 result.relations.append(model.relation("member_of", member_id, system_id, "IfcRelAssignsToGroup"))
 
+    # ---- building services: what is joined to what at the ports ----------------------------
+    by_key = {record["source"]["key"]: record for record in result.entities}
+    owner: dict[int, dict] = {}
+    port_ids: dict[str, list[int]] = {}
+    for entity in elements:
+        ports = system_util.get_ports(entity)
+        if ports:
+            record = by_key[entity.GlobalId]
+            port_ids[record["entity_id"]] = [port.id() for port in ports]
+            for port in ports:
+                owner[port.id()] = record
+    joined_ports: set[int] = set()
+    for connection in ifc.by_type("IfcRelConnectsPorts"):
+        first, second = connection.RelatingPort, connection.RelatedPort
+        joined_ports.update((first.id(), second.id()))
+        a, b = owner.get(first.id()), owner.get(second.id())
+        if a is None or b is None or a is b:
+            continue
+        directions = (getattr(first, "FlowDirection", None), getattr(second, "FlowDirection", None))
+        if directions == ("SOURCE", "SINK"):
+            source, target, flow = a, b, "source_to_target"
+        elif directions == ("SINK", "SOURCE"):
+            source, target, flow = b, a, "source_to_target"
+        else:
+            source, target = sorted((a, b), key=lambda record: record["entity_id"])
+            flow = "not_stated"
+        relation = model.relation("connected_to", source["entity_id"], target["entity_id"], "IfcRelConnectsPorts")
+        relation["detail"] = {"flow": flow}
+        result.relations.append(relation)
+    for entity_id, ids in port_ids.items():
+        by_key[entity_id[4:]]["ports"] = {"count": len(ids), "unconnected": sum(1 for i in ids if i not in joined_ports)}
+
     # ---- which rooms the doors and stairs join -------------------------------------------
     if footprints:
         doors = {ifc_id(e): meshes[e.id()][0] for e in elements if e.is_a("IfcDoor") and e.id() in meshes}

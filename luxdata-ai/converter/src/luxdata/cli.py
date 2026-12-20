@@ -4,6 +4,8 @@
     luxdata validate out/digital-hub --report out/digital-hub/report.json
     luxdata route out/digital-hub 0-8 2-13
     luxdata plan out/digital-hub E01_OKRD -o e01.svg
+    luxdata isolate out/digital-hub ifc:<a radiator's id>
+    luxdata supports out/digital-hub ifc:<a slab's id>
 
 Exit codes: 0 done (validate: no errors), 1 the dataset has errors, 2 bad input.
 """
@@ -129,6 +131,70 @@ def _plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _label(entity: dict, spaces: dict) -> str:
+    storey = spaces.get(entity.get("storey") or "", {}).get("name")
+    kind = entity["semantic"].get("predefined_type")
+    return (
+        f"{entity['semantic']['class']}{' ' + kind if kind else ''} {entity['entity_id']}"
+        + (f"  {entity['name']}" if entity.get("name") else "")
+        + (f"  [{storey}]" if storey else "")
+    )
+
+
+def _isolate(args: argparse.Namespace) -> int:
+    from collections import Counter
+
+    from .dataset import read
+    from .services import isolate
+
+    dataset = read(Path(args.folder))
+    result = isolate(dataset, args.entity)
+    if result is None:
+        print(f"luxdata: {args.entity} is not a connected building-services object of this dataset", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    entities = {e["entity_id"]: e for e in dataset["entities"]}
+    spaces = {s["space_id"]: s for s in dataset["spaces"]}
+    print(f"to shut off {_label(entities[result['target']], spaces)}")
+    print(f"close {len(result['valves'])} valves:")
+    for valve in result["valves"]:
+        note = "" if valve["type_stated"] else "   (type not stated in the model: check that it shuts)"
+        print(f"  {_label(entities[valve['entity_id']], spaces)}{note}")
+    classes = Counter(entities[e]["semantic"]["class"] for e in result["section"])
+    print(f"shut off with it: {len(result['section'])} objects ({', '.join(f'{n} {c}' for c, n in classes.most_common())})")
+    for entity_id in result["section"]:
+        entity = entities[entity_id]
+        if entity["semantic"]["class"] not in ("PipeSegment", "PipeFitting", "DuctSegment", "DuctFitting") and entity_id != result["target"]:
+            print(f"  {_label(entity, spaces)}")
+    if result["open_ends"]:
+        print(f"{len(result['open_ends'])} objects in the section have a port joined to nothing: the section may be open there")
+    return 0
+
+
+def _supports(args: argparse.Namespace) -> int:
+    from .dataset import read
+    from .structure import load_path
+
+    dataset = read(Path(args.folder))
+    entities = {e["entity_id"]: e for e in dataset["entities"]}
+    if args.entity not in entities:
+        print(f"luxdata: {args.entity} is not an entity of this dataset", file=sys.stderr)
+        return 2
+    spaces = {s["space_id"]: s for s in dataset["spaces"]}
+    levels = load_path(dataset, args.entity)
+    print(_label(entities[args.entity], spaces))
+    if not levels:
+        print("  rests on nothing that was found")
+        return 1
+    for depth, level in enumerate(levels, start=1):
+        print(f"{'  ' * depth}rests on:" if depth == 1 else f"{'  ' * depth}which rest on:")
+        for entity_id in level:
+            print(f"{'  ' * depth}  {_label(entities[entity_id], spaces)}")
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from .dataset import read
     from .reference import compare
@@ -177,6 +243,17 @@ def main(argv: list[str] | None = None) -> int:
     against.add_argument("folder")
     against.add_argument("reference", help="JSON: {\"doors\": {door id: [room names]}}")
     against.set_defaults(run=_compare)
+
+    shut = commands.add_parser("isolate", help="the valves to close around a building-services object, and what goes off with it")
+    shut.add_argument("folder")
+    shut.add_argument("entity", help="an entity_id")
+    shut.add_argument("--json", action="store_true")
+    shut.set_defaults(run=_isolate)
+
+    under = commands.add_parser("supports", help="what an object rests on, level by level")
+    under.add_argument("folder")
+    under.add_argument("entity", help="an entity_id")
+    under.set_defaults(run=_supports)
 
     args = parser.parse_args(argv)
     return args.run(args)
