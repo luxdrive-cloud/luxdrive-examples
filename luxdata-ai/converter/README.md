@@ -139,14 +139,15 @@ made from is refused. It needs [Blender](https://www.blender.org), whose USD lib
 Exit code 1 means the file was written and its own checks found a problem: an object missing or written twice, a hinge
 whose two sides do not meet, or anything OpenUSD's validators report.
 
-Measured on 2026-12-21, architecture only:
+Measured on 2026-12-21:
 
 | Storey | Objects | Moving leaves | Doors kept shut | Leaves stopped on the way | Validator problems |
 |---|---|---|---|---|---|
-| Digital Hub, E01 | 280 | 23 | 2, opening disputed | 0 | 0 |
-| Fantasy Office Building 1, EG | 883 | 14 in 12 doors | 4, opening disputed | 0 | 0 |
+| Digital Hub, E01, architecture | 280 | 23 | 2, opening disputed | 0 | 0 |
+| Digital Hub, E01, with its three services models | 1,978 | 23 | 2, opening disputed | 0 | 0 |
+| Fantasy Office Building 1, EG, architecture | 883 | 14 in 12 doors | 4, opening disputed | 0 | 0 |
 
-As a control, the same 37 leaves were swung the wrong way: every one ran into its own frame. The scenes have not been run
+As a control, the 37 leaves of the two architectural scenes were swung the wrong way: every one ran into its own frame. The scenes have not been run
 in a physics simulator yet.
 
 ## Shutting off a part of the services
