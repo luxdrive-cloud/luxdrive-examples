@@ -37,9 +37,14 @@ def merge(sources: list[SourceModel], dataset_id: str, name: str, created_at: st
     for source in sources[1:]:
         notes.extend(source.notes)
         source_id = source.manifest["source_id"]
+        offsets: dict[float, int] = {}
         for record in source.spaces:
             match = _match_space(record, spaces, by_kind)
             if match is not None:
+                heights = [(r.get("elevation_m") or {}).get("value") for r in (record, match)]
+                if None not in heights and abs(heights[0] - heights[1]) > STOREY_TOLERANCE_M:
+                    offset = round(heights[0] - heights[1], 3)
+                    offsets[offset] = offsets.get(offset, 0) + 1
                 if match["space_id"] != record["space_id"] or match["source"] != record["source"]:
                     match.setdefault("aliases", []).append(record["source"])
                 replaced[record["space_id"]] = match["space_id"]
@@ -51,6 +56,11 @@ def merge(sources: list[SourceModel], dataset_id: str, name: str, created_at: st
                     "primary source and was added as its own storey"
                 )
             spaces[record["space_id"]] = record
+        for offset, count in sorted(offsets.items()):
+            notes.append(
+                f"{source_id}: {count} storeys were matched by name but lie {offset:+g} m from the primary source's; the "
+                "models may have different origins. Nothing was moved"
+            )
 
     def resolve(identifier: str | None) -> str | None:
         return replaced.get(identifier, identifier) if identifier else identifier

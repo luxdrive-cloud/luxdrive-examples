@@ -68,8 +68,9 @@ The architecture of the same building, exported again with the current add-in in
 two rooms, 14 one and 6 none. All 240 of those relations lead to a room on the door's own storey whose box is within
 300 mm of the door's. That shows the two belong together; it was not compared with a plan by eye. 18 of the 113 rooms
 are reached by no door. The services model, exported again with its levels, now shares the architecture's storeys from
-the pit to the roof; one of its levels has no counterpart there and stays its own. The structural model was not
-exported again.
+the pit to the roof; one of its levels has no counterpart there and stays its own. In the structural model every
+level is 0.1 m lower than the architecture's of the same name, so those are matched by name, and a note reports the
+offset. Whether the two models really have different origins is not known; no geometry is moved.
 
 ## Validate
 

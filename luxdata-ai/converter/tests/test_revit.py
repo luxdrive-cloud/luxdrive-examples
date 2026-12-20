@@ -158,3 +158,19 @@ def test_a_storey_is_matched_to_the_nearest_level_and_not_to_a_datum_beside_it(t
     dataset = merge(read_revit([("arc", tmp_path / "arc.json"), ("mep", tmp_path / "mep.json")]), "test", "Test")
     assert {s["space_id"] for s in dataset["spaces"] if s["kind"] == "storey"} == {"rvt:lv1", "rvt:datum"}
     assert next(e for e in dataset["entities"] if e["entity_id"] == "rvt:duct")["storey"] == "rvt:lv1"
+
+
+def test_storeys_matched_by_name_at_another_height_are_reported(tmp_path):
+    structure = {
+        "document": {**DOCUMENT, "projectInfoUniqueId": "pi-03"}, "units": EXTRACT["units"],
+        "levels": [{"uniqueId": "lv-str", "name": "1층", "elevationMm": 0}],
+        "assets": [asset("slab", "OST_Floors", (0, 0, -200), (4000, 3000, 0))],
+    }
+    paths = []
+    for source_id, payload in (("arc", EXTRACT), ("str", structure)):
+        paths.append((source_id, tmp_path / f"{source_id}.json"))
+        paths[-1][1].write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    dataset = merge(read_revit(paths), "test", "Test")
+    assert any(note.startswith("str: 1 storeys were matched by name but lie -0.1 m") for note in dataset["manifest"]["notes"])
+    slab = next(e for e in dataset["entities"] if e["entity_id"] == "rvt:slab")
+    assert slab["storey"] == "rvt:lv1" and slab["geometry"]["bbox_max_m"][2] == 0.0
