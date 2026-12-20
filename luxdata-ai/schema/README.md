@@ -116,8 +116,9 @@ A door read from IFC with geometry has an `opening`:
 - `operation`: what the model states, for example `SINGLE_SWING_LEFT`, or `null`.
 - `joints`: one per hinged leaf. `axis` is a unit vector and `pivot_m` a point on it, both in `map`. Opening is a
   positive angle about the axis from 0 (closed) to `upper_rad`. The axis is `design`; the pivot is `inferred` from the
-  edge of the door's shape, so it is where the hinge side is and not a measured hinge pin; `upper_rad` is `assumed` to
-  be a quarter turn, because models do not say how far a door opens.
+  edge of the leaf, or of the whole door where no leaf can be told apart (`basis` says which), so it is where the hinge
+  side is and not a measured hinge pin; `upper_rad` is `assumed` to be a quarter turn, because models do not say how far
+  a door opens.
 - `handle_check`: whether the door's own shape bears the operation out.
 
 The check is there because exports get this wrong. IFC defines left and right as seen along the +Y axis of the door's

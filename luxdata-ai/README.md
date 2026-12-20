@@ -26,7 +26,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | Folder | What it is | Stack |
 |---|---|---|
 | [`schema/`](schema) | The dataset specification 0.4 and its JSON Schemas | JSON Schema 2020-12 |
-| [`converter/`](converter) | `luxdata`: IFC files or Revit exports of one building to a dataset with its space graph, services network and supports; a validator; routes, plans and shut-off sections | Python, IfcOpenShell |
+| [`converter/`](converter) | `luxdata`: IFC files or Revit exports of one building to a dataset with its space graph, services network and supports; a validator; routes, plans and shut-off sections; one storey as an OpenUSD scene | Python, IfcOpenShell; Blender for the scene |
 | [`samples/`](samples) | Public IFC models to try it on, downloaded by a script, with their sources and licenses | |
 
 ## Status
@@ -40,7 +40,8 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | Building services: what is joined to what at the ports; which valves shut an object off | Working, with tests. Read from the model's ports; not checked against a building |
 | Structure: what rests on what | A first version from bounding boxes, with tests. Crude: it credits every wall that reaches a slab as a support |
 | Revit exports to dataset | Working, with tests, on the exports of one building. Doors join rooms through Revit's From Room and To Room, which needs an export made with the add-in of 2026-12-20 or later |
-| Physical properties; simulation scenes | Planned |
+| One storey as an OpenUSD scene with collision shapes and door hinges | Working for IFC, with tests. Passes OpenUSD's own validators; not yet run in a physics simulator. Leaf mass and opening angle are assumed |
+| Virtual sensors, labels, episodes | Planned |
 
 Two things to know before you start:
 

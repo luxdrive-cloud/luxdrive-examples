@@ -70,7 +70,7 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
 
     spatial = [e for name in SPACE_KINDS for e in ifc.by_type(name, include_subtypes=False)]
     elements = [e for e in ifc.by_type("IfcElement") if not any(e.is_a(skip) for skip in IFC_SKIPPED)]
-    boxes, meshes = _shapes(ifc, [*elements, *ifc.by_type("IfcSpace")]) if with_geometry else ({}, {})
+    boxes, meshes, solids = _shapes(ifc, [*elements, *ifc.by_type("IfcSpace")]) if with_geometry else ({}, {}, {})
     if with_geometry:
         missing = sum(1 for e in elements if e.id() not in boxes)
         if missing:
@@ -166,7 +166,9 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
             record["properties"] = properties
         if entity.is_a("IfcDoor") and entity.id() in meshes:
             operation, basis = _operation(entity, element_type)
-            record["opening"] = openings.opening_of(operation, basis, *meshes[entity.id()], _placement(entity, to_m))
+            record["opening"] = openings.opening_of(
+                operation, basis, *meshes[entity.id()], placement_m(entity, to_m), solids[entity.id()]
+            )
         result.entities.append(record)
 
         if container is not None and container.is_a() in SPACE_KINDS:
@@ -331,7 +333,8 @@ def _operation(door, door_type) -> tuple[str | None, str]:
     return None, ""
 
 
-def _placement(entity, to_m: float):
+def placement_m(entity, to_m: float) -> numpy.ndarray:
+    """The object's placement as a 4x4 matrix, in metres."""
     placement = getattr(entity, "ObjectPlacement", None)
     matrix = numpy.eye(4) if placement is None else numpy.array(placement_util.get_local_placement(placement), dtype=float)
     matrix[:3, 3] *= to_m
@@ -346,30 +349,27 @@ def _position(entity, to_m: float):
     return [float(matrix[i][3]) * to_m for i in range(3)]
 
 
-def _shapes(ifc, products) -> tuple[dict[int, tuple[list[float], list[float]]], dict[int, tuple]]:
+def _shapes(ifc, products) -> tuple[dict[int, tuple[list[float], list[float]]], dict[int, tuple], dict]:
     """World-space boxes in metres by STEP id, for the products that have a body.
 
     The meshes (vertices and triangles) are kept as well for the classes the space graph
     reads: rooms, doors, and stairs with their parts. Keeping every mesh would hold the
-    whole building in memory for nothing.
+    whole building in memory for nothing. For a door, the solid each triangle belongs to is
+    kept too: it is what tells a leaf from its frame.
     """
     wanted = [p for p in products if getattr(p, "Representation", None) is not None]
     if not wanted:
-        return {}, {}
+        return {}, {}, {}
     keep_mesh = {
         p.id() for p in wanted
         if p.is_a("IfcSpace") or p.is_a("IfcDoor") or p.is_a("IfcStairFlight") or p.is_a("IfcSlab")
         or p.is_a("IfcRampFlight") or any(p.is_a(name) for name in space_graph.VERTICAL_CLASSES)
     }
+    doors = {p.id() for p in wanted if p.is_a("IfcDoor")}
     meshes: dict[int, tuple] = {}
-    settings = ifcopenshell.geom.settings()
-    settings.set("use-world-coords", True)
+    solids: dict[int, numpy.ndarray] = {}
     boxes: dict[int, tuple[list[float], list[float]]] = {}
-    iterator = ifcopenshell.geom.iterator(settings, ifc, max(1, multiprocessing.cpu_count() - 1), include=wanted)
-    if not iterator.initialize():
-        return {}, {}
-    while True:
-        shape = iterator.get()
+    for shape in shapes_of(ifc, wanted):
         verts = shape.geometry.verts
         if verts:
             xs, ys, zs = verts[0::3], verts[1::3], verts[2::3]
@@ -379,9 +379,22 @@ def _shapes(ifc, products) -> tuple[dict[int, tuple[list[float], list[float]]], 
                     numpy.array(verts, dtype=float).reshape(-1, 3),
                     numpy.array(shape.geometry.faces, dtype=int).reshape(-1, 3),
                 )
+            if shape.id in doors:
+                solids[shape.id] = numpy.array(shape.geometry.item_ids, dtype=int)
+    return boxes, meshes, solids
+
+
+def shapes_of(ifc, products):
+    """The products' shapes one by one, in metres and in the file's world coordinates."""
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    iterator = ifcopenshell.geom.iterator(settings, ifc, max(1, multiprocessing.cpu_count() - 1), include=products)
+    if not iterator.initialize():
+        return
+    while True:
+        yield iterator.get()
         if not iterator.next():
-            break
-    return boxes, meshes
+            return
 
 
 def _georeference(ifc, to_m: float) -> dict | None:

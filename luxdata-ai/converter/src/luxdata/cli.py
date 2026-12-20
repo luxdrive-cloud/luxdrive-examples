@@ -5,6 +5,7 @@
     luxdata validate out/digital-hub --report out/digital-hub/report.json
     luxdata route out/digital-hub 0-8 2-13
     luxdata plan out/digital-hub E01_OKRD -o e01.svg
+    luxdata export-scene out/digital-hub E01_OKRD arc.ifc -o e01.usdc
     luxdata isolate out/digital-hub ifc:<a radiator's id>
     luxdata supports out/digital-hub ifc:<a slab's id>
 
@@ -167,6 +168,51 @@ def _plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export_scene(args: argparse.Namespace) -> int:
+    import tempfile
+
+    from .dataset import read
+    from .scene import SceneError, collect, find_blender, save_package, write_usd
+
+    output = Path(args.output)
+    if output.suffix not in (".usd", ".usda", ".usdc"):
+        print("luxdata: the output must be a .usdc, .usda or .usd file", file=sys.stderr)
+        return 2
+    dataset = read(Path(args.folder))
+    storey = _find_space(dataset, args.storey, ("storey",))
+    if storey is None:
+        names = ", ".join(sorted(s["name"] or s["space_id"] for s in dataset["spaces"] if s["kind"] == "storey"))
+        print(f"luxdata: no single storey is called {args.storey!r}; there is: {names}", file=sys.stderr)
+        return 2
+    try:
+        blender = find_blender(args.blender)  # before the slow part
+        parts, report = collect(dataset, storey["space_id"], [Path(f) for f in args.files])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="luxdata-") as folder:
+            package, written = Path(folder) / "parts.npz", Path(folder) / f"scene{output.suffix}"
+            save_package(parts, f"{dataset['manifest']['name']}, {storey['name']}", package)
+            report["scene"] = write_usd(package, written, blender)
+            output.write_bytes(written.read_bytes())
+    except (SceneError, OSError) as problem:
+        print(f"luxdata: {problem}", file=sys.stderr)
+        return 2
+    report_path = Path(args.report) if args.report else output.with_suffix(".report.json")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    scene = report["scene"]
+    print(f"wrote {output}: {scene['objects']} objects, {scene['joints']} door hinges")
+    for result, count in report["doors_by_result"].items():
+        print(f"  doors {result}: {count}")
+    blocked = sum(1 for door in report["doors"] for leaf in door["leaves"] if leaf["blocked_by"])
+    print(f"  leaves that run into something before they are fully open: {blocked}")
+    if report["objects_without_shape"]:
+        print(f"  objects without a shape, left out: {len(report['objects_without_shape'])}")
+    print(f"  problems found by OpenUSD's validators: {scene['validation']['problems']}")
+    print(f"report: {report_path}")
+    broken = scene["objects_missing"] or scene["objects_twice"] or scene["joint_problems"] or scene["validation"]["problems"]
+    return 1 if broken else 0
+
+
 def _label(entity: dict, spaces: dict) -> str:
     storey = spaces.get(entity.get("storey") or "", {}).get("name")
     kind = entity["semantic"].get("predefined_type")
@@ -283,6 +329,15 @@ def main(argv: list[str] | None = None) -> int:
     drawing.add_argument("-o", "--output", required=True)
     drawing.add_argument("--scale", type=float, default=14.0, help="pixels per metre (default 14)")
     drawing.set_defaults(run=_plan)
+
+    scene = commands.add_parser("export-scene", help="write one storey as an OpenUSD scene with collision shapes and door hinges")
+    scene.add_argument("folder")
+    scene.add_argument("storey", help="a storey's name or space_id")
+    scene.add_argument("files", nargs="+", metavar="IFC", help="the IFC files the dataset was made from; it holds no meshes itself")
+    scene.add_argument("-o", "--output", required=True, help="the .usdc, .usda or .usd file to write")
+    scene.add_argument("--report", help="where to write the report (default: beside the scene)")
+    scene.add_argument("--blender", help="Blender, whose USD library writes the file (default: BW_BLENDER_EXE, then the PATH)")
+    scene.set_defaults(run=_export_scene)
 
     against = commands.add_parser("compare", help="compare the door-to-room connections with a reference file")
     against.add_argument("folder")

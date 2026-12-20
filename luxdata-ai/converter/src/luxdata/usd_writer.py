@@ -1,0 +1,156 @@
+"""Write the parts of a storey as an OpenUSD scene, then open the file again and check it.
+
+    blender --background --python usd_writer.py -- parts.npz scene.usdc result.json
+
+Needs `pxr` and numpy and nothing else of luxdata: Blender ships both, and an interpreter with usd-core works too.
+"""
+import json
+import math
+import sys
+from collections import Counter
+from pathlib import Path
+
+import numpy
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdSemantics, Vt
+
+COLOURS = {
+    "Wall": (0.80, 0.80, 0.78), "Slab": (0.62, 0.62, 0.62), "Covering": (0.86, 0.84, 0.78), "Door": (0.55, 0.36, 0.22),
+    "Window": (0.55, 0.72, 0.85), "Plate": (0.55, 0.72, 0.85), "Column": (0.50, 0.52, 0.58), "Stair": (0.70, 0.66, 0.60),
+}
+OTHER_COLOUR = (0.70, 0.70, 0.72)
+
+
+def write(package: Path, output: Path) -> dict:
+    data = numpy.load(package, allow_pickle=False)
+    info = json.loads(str(data["info"]))
+    stage = Usd.Stage.CreateNew(str(output))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    UsdPhysics.SetStageKilogramsPerUnit(stage, 1.0)
+    stage.GetRootLayer().documentation = f"{info['title']}. Written by {info['generator']}."
+    world = UsdGeom.Xform.Define(stage, "/World")
+    stage.SetDefaultPrim(world.GetPrim())
+    physics = UsdPhysics.Scene.Define(stage, "/World/PhysicsScene")
+    physics.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
+    physics.CreateGravityMagnitudeAttr(9.81)
+
+    origins = {}
+    for index, part in enumerate(info["parts"]):
+        group = f"/World/{part['class']}"
+        if not stage.GetPrimAtPath(group):
+            UsdGeom.Scope.Define(stage, group)
+        path = f"{group}/{part['prim']}"
+        origin = Gf.Vec3d(*part["origin"])
+        points, faces = data[f"p{index}"], data[f"f{index}"]
+        if "leaf" in part:
+            _leaf(stage, path, origins[path], origin, part, points, faces, info["leaf_density"])
+            continue
+        origins[path] = origin
+        prim = UsdGeom.Xform.Define(stage, path)
+        prim.AddTranslateOp().Set(origin)
+        _identify(prim.GetPrim(), part)
+        if len(faces):
+            _mesh(stage, f"{path}/Shape", points, faces, part["class"], UsdPhysics.Tokens.none)
+    stage.GetRootLayer().Save()
+    return check(output, info)
+
+
+def _identify(prim, part):
+    prim.CreateAttribute("luxdata:entityId", Sdf.ValueTypeNames.String, custom=True).Set(part["entity_id"])
+    if part["name"]:
+        prim.SetDisplayName(part["name"])
+    UsdSemantics.LabelsAPI.Apply(prim, "class").CreateLabelsAttr([part["class"]])
+
+
+def _mesh(stage, path, points, faces, kind, approximation):
+    """One mesh both to look at and to collide with; `approximation` says what a simulator makes of it."""
+    mesh = UsdGeom.Mesh.Define(stage, path)
+    mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points))
+    mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(faces.reshape(-1)))
+    mesh.CreateFaceVertexCountsAttr(Vt.IntArray(len(faces), 3))
+    mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+    mesh.CreateDoubleSidedAttr(True)
+    mesh.CreateExtentAttr(UsdGeom.PointBased.ComputeExtent(mesh.GetPointsAttr().Get()))
+    mesh.CreateDisplayColorAttr([Gf.Vec3f(*COLOURS.get(kind, OTHER_COLOUR))])
+    UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+    UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr(approximation)
+
+
+def _leaf(stage, door, door_origin, pivot, part, points, faces, density):
+    """A body of its own, its origin on the hinge, joined to the door by a revolute joint."""
+    path = f"{door}/Leaf{part['leaf']}"
+    body = UsdGeom.Xform.Define(stage, path)
+    body.AddTranslateOp().Set(pivot - door_origin)
+    UsdPhysics.RigidBodyAPI.Apply(body.GetPrim())
+    UsdPhysics.MassAPI.Apply(body.GetPrim()).CreateDensityAttr(density)
+    body.GetPrim().CreateAttribute("luxdata:densitySource", Sdf.ValueTypeNames.Token, custom=True).Set("assumed")
+    _mesh(stage, f"{path}/Shape", points, faces, part["class"], UsdPhysics.Tokens.convexHull)
+
+    joint = UsdPhysics.RevoluteJoint.Define(stage, f"{door}/Hinge{part['leaf']}")
+    joint.CreateBody0Rel().SetTargets([door])
+    joint.CreateBody1Rel().SetTargets([path])
+    joint.CreateCollisionEnabledAttr(False)  # some leaves are drawn partly inside their frame
+    joint.CreateAxisAttr(UsdPhysics.Tokens.z)
+    # The joint turns about its own Z, so its frame is turned to bring that Z onto the hinge's axis.
+    turn = Gf.Quatf(Gf.Rotation(Gf.Vec3d(0, 0, 1), Gf.Vec3d(*part["joint"]["axis"])).GetQuat())
+    joint.CreateLocalPos0Attr(Gf.Vec3f(pivot - door_origin))
+    joint.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
+    joint.CreateLocalRot0Attr(turn)
+    joint.CreateLocalRot1Attr(turn)
+    joint.CreateLowerLimitAttr(math.degrees(part["joint"]["lower_rad"]))
+    joint.CreateUpperLimitAttr(round(math.degrees(part["joint"]["upper_rad"]), 2))
+    joint.GetPrim().CreateAttribute("luxdata:upperLimitSource", Sdf.ValueTypeNames.Token, custom=True).Set(
+        part["joint"]["upper_source"])
+
+
+def check(output: Path, info: dict) -> dict:
+    """What the written file holds, read back from disk."""
+    stage = Usd.Stage.Open(str(output))
+    found, joints, problems = Counter(), 0, []
+    for prim in stage.Traverse():
+        attribute = prim.GetAttribute("luxdata:entityId")
+        if attribute and attribute.HasAuthoredValue():
+            found[attribute.Get()] += 1
+        if prim.IsA(UsdPhysics.RevoluteJoint):
+            joints += 1
+            problems += _joint_problems(stage, UsdPhysics.RevoluteJoint(prim))
+    wanted = {part["entity_id"] for part in info["parts"]}
+    bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
+        stage.GetDefaultPrim()).ComputeAlignedRange()
+    return {
+        "usd_version": ".".join(str(v) for v in Usd.GetVersion()),
+        "objects": sum(found.values()),
+        "objects_missing": sorted(wanted - set(found)),
+        "objects_twice": sorted(e for e, n in found.items() if n > 1),
+        "joints": joints,
+        "joint_problems": problems,
+        "bounds_m": [[round(v, 3) for v in bounds.GetMin()], [round(v, 3) for v in bounds.GetMax()]],
+        "validation": validation(stage),
+    }
+
+
+def _joint_problems(stage, joint) -> list:
+    """The two bodies must see the hinge in the same place, or a simulator snaps the leaf there."""
+    cache, ends = UsdGeom.XformCache(), []
+    for body, position in ((joint.GetBody0Rel(), joint.GetLocalPos0Attr()), (joint.GetBody1Rel(), joint.GetLocalPos1Attr())):
+        prim = stage.GetPrimAtPath(body.GetTargets()[0])
+        ends.append(cache.GetLocalToWorldTransform(prim).Transform(Gf.Vec3d(position.Get())))
+    apart = (ends[0] - ends[1]).GetLength()
+    return [f"{joint.GetPath()}: its two ends are {apart:.4f} m apart"] if apart > 1e-3 else []
+
+
+def validation(stage) -> dict:
+    """OpenUSD's own validators, every one this build has."""
+    from pxr import UsdValidation
+
+    validators = UsdValidation.ValidationRegistry().GetOrLoadAllValidators()
+    errors = UsdValidation.ValidationContext(validators).Validate(stage)
+    listed = [{"name": str(e.GetName()), "message": e.GetMessage()[:300]} for e in errors]
+    return {"validators": len(validators), "problems": len(listed), "by_name": dict(Counter(e["name"] for e in listed)),
+            "first": listed[:20]}
+
+
+if __name__ == "__main__":
+    arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    outcome = write(Path(arguments[0]), Path(arguments[1]))
+    Path(arguments[2]).write_text(json.dumps(outcome, ensure_ascii=False, indent=2), encoding="utf-8")

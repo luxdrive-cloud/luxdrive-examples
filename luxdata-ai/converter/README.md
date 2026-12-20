@@ -112,6 +112,43 @@ luxdata compare out\digital-hub ..\samples\digital_hub\reference\e01_doors.json
 
 holds the door-to-room connections against a reference and prints precision, recall and F1 over (door, room) pairs.
 
+## One storey as a simulation scene
+
+```powershell
+luxdata export-scene out\digital-hub E01_OKRD ..\samples\digital_hub\arc.ifc -o e01.usdc
+```
+
+writes the storey as an [OpenUSD](https://openusd.org) scene, with a report beside it. Give every IFC file that has
+objects on the storey: the dataset holds no meshes, so they are read again, and a file that is not the one the dataset was
+made from is refused. It needs [Blender](https://www.blender.org), whose USD library writes the file: `--blender PATH`,
+`BW_BLENDER_EXE`, the `PATH`, or the usual Windows folder. Tested with Blender 5.2.6.
+
+- Metres, Z up, the dataset's `map` frame. Each object is `/World/<Class>/<Class>_<key>` with its identifier in
+  `luxdata:entityId` and its class as a semantic label.
+- What does not move is a static collider with its own triangles. A door leaf is a rigid body with a convex hull, on a
+  revolute joint whose axis, position and limits are the dataset's.
+- **A leaf moves only when the dataset gives it a joint and its shape can be told from the frame**: one solid without
+  holes, nearly as large as the door. Any other door stays whole and shut, and the report says why. A glazed leaf drawn as
+  a ring and a pane is not recognised.
+- **Every leaf is swung open in steps of 5 degrees** against everything around it. `clear_to_deg` and `blocked_by` say
+  how far it gets and what stops it. A leaf drawn partly inside its own closed frame is marked `drawn_into_own_frame`;
+  the two do not collide in the scene.
+- **Assumed, and marked so in the scene and the report:** the density of a leaf (500 kg/m3), because a simulator needs a
+  mass and models give none, and the opening angle of 90 degrees. Friction is not set. Do not judge forces or safety by these.
+
+Exit code 1 means the file was written and its own checks found a problem: an object missing or written twice, a hinge
+whose two sides do not meet, or anything OpenUSD's validators report.
+
+Measured on 2026-12-21, architecture only:
+
+| Storey | Objects | Moving leaves | Doors kept shut | Leaves stopped on the way | Validator problems |
+|---|---|---|---|---|---|
+| Digital Hub, E01 | 280 | 23 | 2, opening disputed | 0 | 0 |
+| Fantasy Office Building 1, EG | 883 | 14 in 12 doors | 4, opening disputed | 0 | 0 |
+
+As a control, the same 37 leaves were swung the wrong way: every one ran into its own frame. The scenes have not been run
+in a physics simulator yet.
+
 ## Shutting off a part of the services
 
 ```powershell
@@ -253,7 +290,8 @@ file. They cover the conversion, the
 merge of two source files with different units, the validator's errors and warnings, that the class table in
 the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
 straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
-and port connections and isolation on a small network.
+port connections and isolation on a small network, door hinges on boxes, and a scene of a one-door storey written by a
+real Blender (skipped when there is none).
 
 ## Layout
 
@@ -264,9 +302,12 @@ and port connections and isolation on a small network.
 | `src/luxdata/dataset.py` | Joins several sources into one dataset; writes and reads the folder |
 | `src/luxdata/vocabulary.py` | Which IFC class or Revit category becomes which dataset class |
 | `src/luxdata/space_graph.py` | Room footprints, which rooms doors, stairs and open passages join, routes |
+| `src/luxdata/openings.py` | Where a door is hinged, checked against its handle; which of its solids is the leaf |
 | `src/luxdata/plan.py` | The SVG plan of a storey |
 | `src/luxdata/reference.py` | Comparison with a reference graph |
 | `src/luxdata/structure.py` | What rests on what, from the boxes |
 | `src/luxdata/services.py` | The services network read back from a dataset; which valves shut an object off |
+| `src/luxdata/scene.py` | A storey as the parts of a scene; swinging the door leaves; starting Blender |
+| `src/luxdata/usd_writer.py` | Writes the OpenUSD file and checks it; runs inside Blender |
 | `src/luxdata/validate.py` | Schema and consistency checks |
 | `src/luxdata/cli.py` | The `luxdata` command |
