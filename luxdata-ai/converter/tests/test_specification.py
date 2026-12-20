@@ -18,4 +18,4 @@ def test_the_class_table_in_the_specification_matches_the_converter():
 
 def test_every_schema_names_this_version():
     for path in Path(schema_dir()).glob("*.schema.json"):
-        assert "/v0.3/" in path.read_text(encoding="utf-8")
+        assert "/v0.4/" in path.read_text(encoding="utf-8")

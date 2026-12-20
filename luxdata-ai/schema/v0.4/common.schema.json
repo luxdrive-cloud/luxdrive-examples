@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.3/common.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.4/common.schema.json",
   "title": "LUXData common definitions",
   "$defs": {
     "id": {
@@ -223,6 +223,89 @@
         },
         "value_source": {
           "$ref": "#/$defs/value_source"
+        }
+      }
+    },
+    "sourced_vec3": {
+      "type": "object",
+      "required": [
+        "value",
+        "value_source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/vec3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value_source": {
+          "$ref": "#/$defs/value_source"
+        },
+        "basis": {
+          "description": "What the value was read or derived from, for example the IFC property.",
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "value": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value_source": {
+            "const": "unknown"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value_source": {
+            "not": {
+              "const": "unknown"
+            }
+          }
+        }
+      }
+    },
+    "joint": {
+      "description": "A moving part's joint to the part that stays. Opening is a positive angle about the axis; 0 is closed.",
+      "type": "object",
+      "required": [
+        "type",
+        "axis",
+        "pivot_m",
+        "lower_rad",
+        "upper_rad"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "revolute"
+          ]
+        },
+        "axis": {
+          "description": "A unit vector in the frame map.",
+          "$ref": "#/$defs/sourced_vec3"
+        },
+        "pivot_m": {
+          "description": "A point on the axis, in the frame map.",
+          "$ref": "#/$defs/sourced_vec3"
+        },
+        "lower_rad": {
+          "$ref": "#/$defs/sourced_number"
+        },
+        "upper_rad": {
+          "$ref": "#/$defs/sourced_number"
         }
       }
     }

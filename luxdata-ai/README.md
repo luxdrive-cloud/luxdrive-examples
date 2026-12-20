@@ -25,7 +25,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 
 | Folder | What it is | Stack |
 |---|---|---|
-| [`schema/`](schema) | The dataset specification 0.3 and its JSON Schemas | JSON Schema 2020-12 |
+| [`schema/`](schema) | The dataset specification 0.4 and its JSON Schemas | JSON Schema 2020-12 |
 | [`converter/`](converter) | `luxdata`: IFC files or Revit exports of one building to a dataset with its space graph, services network and supports; a validator; routes, plans and shut-off sections | Python, IfcOpenShell |
 | [`samples/`](samples) | Public IFC models to try it on, downloaded by a script, with their sources and licenses | |
 
@@ -35,7 +35,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 |---|---|
 | Revit add-in, importer, tools, Blender worker, backend, viewer | Working, with tests. Built for and measured on one building of three Revit documents (MEP, architecture, structure) |
 | Publishing a twin into a LUXDrive project (`bimtwin_importer publish`) | Written, with tests against a stand-in server; not yet run against a real one |
-| Dataset specification 0.3, IFC to dataset, validator | Working, with tests. Writes what the model states: spaces, objects, their classes and the model's own relations |
+| Dataset specification 0.4, IFC to dataset, validator | Working, with tests. Writes what the model states: spaces, objects, their classes and the model's own relations |
 | Space graph: which rooms each door, stair and open passage joins; routes | Working, with tests. Checked against a hand-read reference of one storey of one sample |
 | Building services: what is joined to what at the ports; which valves shut an object off | Working, with tests. Read from the model's ports; not checked against a building |
 | Structure: what rests on what | A first version from bounding boxes, with tests. Crude: it credits every wall that reaches a slab as a support |

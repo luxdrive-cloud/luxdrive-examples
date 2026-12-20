@@ -2,7 +2,7 @@
 
 Reads the IFC files of one building, or the Revit add-in's exports of it, and writes a LUXData dataset: spaces, entities and relations, with the BIM
 identifier on every record and the source on every value. The format is the
-[dataset specification 0.3](../schema/README.md).
+[dataset specification 0.4](../schema/README.md).
 
 It writes what the model states, including how the building services are joined at their ports, and works out
 two things the model usually does not state:

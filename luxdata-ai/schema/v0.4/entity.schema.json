@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.3/entity.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.4/entity.schema.json",
   "title": "LUXData entity (one line of entities.jsonl)",
   "type": "object",
   "required": [
@@ -145,6 +145,49 @@
         "unconnected": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "opening": {
+      "description": "Doors: how the model says it opens, whether the handle bears that out, and one joint per hinged leaf. No joints when the operation is not a hinged one, is not stated, or the handle disagrees.",
+      "type": "object",
+      "required": [
+        "operation",
+        "handle_check",
+        "joints"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "$ref": "common.schema.json#/$defs/sourced_value"
+        },
+        "handle_check": {
+          "enum": [
+            "agrees",
+            "disagrees",
+            "no_handle_found",
+            "not_checked"
+          ]
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/joint"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "handle_check": {
+            "const": "disagrees"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "joints": {
+            "maxItems": 0
+          }
         }
       }
     }

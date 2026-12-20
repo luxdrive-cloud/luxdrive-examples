@@ -74,3 +74,17 @@ def test_an_upside_down_box_is_an_error(dataset):
         "frame_id": "map", "bbox_min_m": [0, 0, 3], "bbox_max_m": [1, 1, 0], "value_source": "design",
     }
     assert "geometry" in codes(validate(dataset))
+
+
+def test_a_disputed_door_opening_is_reported_and_must_not_carry_a_joint(dataset):
+    door = next(e for e in dataset["entities"] if e["semantic"]["class"] == "Door")
+    door["opening"] = {
+        "operation": {"value": "SINGLE_SWING_LEFT", "value_source": "design"}, "handle_check": "disagrees", "joints": [],
+    }
+    report = validate(dataset)
+    assert report.error_count == 0
+    assert "door_opening_disputed" in codes(report, "warning")
+    turn = {"value": [0, 0, 1], "value_source": "design"}
+    angle = {"value": 0.0, "value_source": "assumed"}
+    door["opening"]["joints"] = [{"type": "revolute", "axis": turn, "pivot_m": turn, "lower_rad": angle, "upper_rad": angle}]
+    assert "schema" in codes(validate(dataset))

@@ -2,9 +2,9 @@
 
 What is read is what the file states: its spatial tree, the storey each object is filed
 under, the objects' own identifiers, sizes, materials and a few common properties, and
-the relations IFC records explicitly. Nothing is inferred here - a relation that has to
-be worked out from geometry (which rooms a door joins) belongs to a later step and will
-carry value_source "inferred".
+the relations IFC records explicitly. What has to be worked out from geometry (which
+rooms a door joins, where its hinges are) is left to modules of its own and carries
+value_source "inferred".
 
 Lengths are converted to metres with the file's own unit, because two files of the same
 building routinely disagree: the architectural model in metres, the services in
@@ -24,7 +24,7 @@ import ifcopenshell.util.placement as placement_util
 import ifcopenshell.util.system as system_util
 import ifcopenshell.util.unit as unit_util
 
-from . import model, space_graph
+from . import model, openings, space_graph
 from .model import SourceModel, sha256_of
 from .vocabulary import IFC_SKIPPED, classify_ifc
 
@@ -164,6 +164,9 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
         properties = _common_properties(entity)
         if properties:
             record["properties"] = properties
+        if entity.is_a("IfcDoor") and entity.id() in meshes:
+            operation, basis = _operation(entity, element_type)
+            record["opening"] = openings.opening_of(operation, basis, *meshes[entity.id()], _placement(entity, to_m))
         result.entities.append(record)
 
         if container is not None and container.is_a() in SPACE_KINDS:
@@ -317,6 +320,22 @@ def _host_of(entity):
         for voids in getattr(opening, "VoidsElements", None) or ():
             return voids.RelatingBuildingElement
     return None
+
+
+def _operation(door, door_type) -> tuple[str | None, str]:
+    """How the door opens: its own statement, else its type's (the only place IFC2X3 has it)."""
+    for holder in (door, door_type):
+        value = getattr(holder, "OperationType", None)
+        if value not in (None, "NOTDEFINED"):
+            return str(value), f"{holder.is_a()}.OperationType"
+    return None, ""
+
+
+def _placement(entity, to_m: float):
+    placement = getattr(entity, "ObjectPlacement", None)
+    matrix = numpy.eye(4) if placement is None else numpy.array(placement_util.get_local_placement(placement), dtype=float)
+    matrix[:3, 3] *= to_m
+    return matrix
 
 
 def _position(entity, to_m: float):

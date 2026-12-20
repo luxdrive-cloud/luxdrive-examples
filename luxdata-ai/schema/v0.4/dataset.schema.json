@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.3/dataset.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.4/dataset.schema.json",
   "title": "LUXData dataset manifest (dataset.json)",
   "type": "object",
   "required": [
@@ -19,7 +19,7 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "0.3.0"
+      "const": "0.4.0"
     },
     "dataset_id": {
       "type": "string",

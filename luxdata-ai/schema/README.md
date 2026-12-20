@@ -1,13 +1,13 @@
-# LUXData dataset specification 0.3
+# LUXData dataset specification 0.4
 
 A LUXData dataset describes one building as records a program can use: where the spaces are, what objects there
 are, what each one is, and how they relate. Every record keeps the identifier of the BIM object it came from, and
 every value says where it comes from.
 
-This is version 0.3: the **as-designed** state, read from the model. It holds the relations the model states
+This is version 0.4: the **as-designed** state, read from the model. It holds the relations the model states
 itself, including how the building services are joined at their ports, and two things worked out from geometry and
 marked as inferred: the **space graph** (which rooms each door, stair and open passage joins) and **what rests on
-what**. The JSON Schemas are in [`v0.3/`](v0.3); what changed between versions is at the [end](#changes).
+what**. The JSON Schemas are in [`v0.4/`](v0.4); what changed between versions is at the [end](#changes).
 
 ## Files
 
@@ -15,14 +15,14 @@ A dataset is a folder:
 
 | File | Holds | Schema |
 |---|---|---|
-| `dataset.json` | The manifest: version, sources, units, coordinate frame, counts | [`dataset.schema.json`](v0.3/dataset.schema.json) |
-| `spaces.jsonl` | Site, buildings, storeys and rooms, one per line | [`space.schema.json`](v0.3/space.schema.json) |
-| `entities.jsonl` | Objects and systems, one per line | [`entity.schema.json`](v0.3/entity.schema.json) |
-| `relations.jsonl` | Relations between them, one per line | [`relation.schema.json`](v0.3/relation.schema.json) |
+| `dataset.json` | The manifest: version, sources, units, coordinate frame, counts | [`dataset.schema.json`](v0.4/dataset.schema.json) |
+| `spaces.jsonl` | Site, buildings, storeys and rooms, one per line | [`space.schema.json`](v0.4/space.schema.json) |
+| `entities.jsonl` | Objects and systems, one per line | [`entity.schema.json`](v0.4/entity.schema.json) |
+| `relations.jsonl` | Relations between them, one per line | [`relation.schema.json`](v0.4/relation.schema.json) |
 
 The record files are JSON Lines (UTF-8, one JSON object per line), sorted by identifier, so that a large building
 can be read a line at a time and two runs on the same input give the same files.
-[`common.schema.json`](v0.3/common.schema.json) holds the definitions the others share.
+[`common.schema.json`](v0.4/common.schema.json) holds the definitions the others share.
 
 ## Rules
 
@@ -72,7 +72,7 @@ A value that can be wrong carries its source:
 Two rules, both enforced by the schema: a value of `null` has `value_source` `unknown`, and a value that is not
 `null` never has. `null` means "not known". A room whose `is_external` is `null` has not been said to be indoors.
 
-This version writes `design`, `inferred` and `unknown`.
+This version writes `design`, `inferred`, `unknown` and, for how far a door opens, `assumed`.
 
 ### Spaces
 
@@ -108,6 +108,33 @@ joined to nothing in the model (`unconnected`). An unconnected port is an open e
 model, or the model may be unfinished there.
 
 Openings, distribution ports, annotations and grids are not entities.
+
+### How a door opens
+
+A door read from IFC with geometry has an `opening`:
+
+- `operation`: what the model states, for example `SINGLE_SWING_LEFT`, or `null`.
+- `joints`: one per hinged leaf. `axis` is a unit vector and `pivot_m` a point on it, both in `map`. Opening is a
+  positive angle about the axis from 0 (closed) to `upper_rad`. The axis is `design`; the pivot is `inferred` from the
+  edge of the door's shape, so it is where the hinge side is and not a measured hinge pin; `upper_rad` is `assumed` to
+  be a quarter turn, because models do not say how far a door opens.
+- `handle_check`: whether the door's own shape bears the operation out.
+
+The check is there because exports get this wrong. IFC defines left and right as seen along the +Y axis of the door's
+placement, the direction the leaf swings to. A handle is found as a separate narrow piece of the shape at hand height,
+away from the edge; hinges and handle belong on opposite sides.
+
+| `handle_check` | Meaning | `joints` |
+|---|---|---|
+| `agrees` | The handle is on the side away from the hinges | given |
+| `no_handle_found` | Nothing to compare with; the statement is taken as it is | given |
+| `disagrees` | The handle is on the side the operation puts the hinges | none |
+| `not_checked` | A double door, or an operation that is not a hinged one | double doors only |
+
+A door that disagrees is left without a joint and not corrected: either its side or the way it faces is wrong, and the
+shape does not say which. In the sample models this is 9 of 64 doors (Digital Hub) and 4 of 34 (Fantasy Office
+Building 1). Sliding, folding and revolving doors, and doors that swing both ways, have no joint in this version. A
+Revit export does not say how its doors open, so those doors have no `opening`.
 
 ### Classes
 
@@ -323,6 +350,8 @@ when the support runs into or through what it carries). Know its limits before u
 | `no_geometry` | An object whose geometry could not be read |
 | `unclassified` | An object kept as `Other` |
 | `door_proportions` | A door wider than it is high; the source may have the two swapped |
+| `door_opening_disputed` | A door whose handle is on the side its operation puts the hinges |
+| `door_without_joint` | A door whose operation is not stated, or not one this version describes |
 | `no_area` | A room without a floor area |
 | `no_parent` | A storey or room with no parent |
 | `door_joins_no_room` | A door that stands at the edge of no room |
@@ -334,12 +363,16 @@ when the support runs into or through what it carries). Know its limits before u
 A dataset with no errors is consistent with this specification. It is not thereby correct: the checks cannot tell
 whether the model matches the building.
 
-## Not in 0.3
+## Not in 0.4
 
-Pipe sizes, media and capacities; clear widths and thresholds; physical properties (mass, friction, joints);
+Pipe sizes, media and capacities; clear widths and thresholds; mass and friction; which part of a door is the leaf;
 affordances; observed state (open, locked, valve position); and the as-built, as-observed and predicted states.
 
 ## Changes
+
+**0.4** (2026-12-21)
+- `opening` on doors, with a joint per hinged leaf and a check against the handle.
+- Warnings `door_opening_disputed`, `door_without_joint`.
 
 **0.3** (2026-12-20)
 - Relation `connected_to` with `detail.flow`; `ports` on building-services objects.

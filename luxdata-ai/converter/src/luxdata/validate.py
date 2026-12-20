@@ -22,8 +22,8 @@ MAX_LISTED = 50
 
 
 def schema_dir() -> Path:
-    """schema/v0.3 of this checkout: the specification is the single copy, beside the converter."""
-    folder = Path(__file__).resolve().parents[3] / "schema" / "v0.3"
+    """schema/v0.4 of this checkout: the specification is the single copy, beside the converter."""
+    folder = Path(__file__).resolve().parents[3] / "schema" / "v0.4"
     if not folder.is_dir():
         raise FileNotFoundError(f"the schemas are not at {folder}; run luxdata from a checkout of luxdata-ai")
     return folder
@@ -101,6 +101,14 @@ def summarise(dataset: dict) -> dict:
     }
     if _has_graph(dataset):
         result["space_graph"] = _graph_summary(dataset)
+    openings = [e["opening"] for e in entities if e.get("opening")]
+    if openings:
+        result["door_openings"] = {
+            "doors": len(openings),
+            "with_joints": sum(1 for o in openings if o.get("joints")),
+            "by_operation": dict(Counter(str((o.get("operation") or {}).get("value")) for o in openings)),
+            "by_handle_check": dict(Counter(o.get("handle_check") for o in openings)),
+        }
     if any(r.get("type") == "connected_to" for r in relations):
         result["services"] = _services_summary(dataset)
     if dataset.get("manifest", {}).get("structure"):
@@ -275,6 +283,13 @@ def validate(dataset: dict, validators: dict[str, Draft202012Validator] | None =
                 "door_proportions", where,
                 f"width {width} m is more than height {height} m; the source may have the two swapped",
             )
+        opening = record.get("opening") or {}
+        if opening.get("handle_check") == "disagrees":
+            operation = (opening.get("operation") or {}).get("value")
+            report.warn("door_opening_disputed", where, f"{operation} puts the hinges on the side the handle is on; no joint is given")
+        elif opening and not opening.get("joints"):
+            operation = (opening.get("operation") or {}).get("value")
+            report.warn("door_without_joint", where, f"operation {operation}: not stated, or not a hinged door this version describes")
     for record in spaces:
         if record.get("kind") == "room" and (record.get("area_m2") or {}).get("value") is None:
             report.warn("no_area", f"spaces:{record.get('space_id')}", "the source gives no floor area")
