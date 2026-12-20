@@ -119,6 +119,8 @@ def build(objects, lamps, job):
                     d.use = d.type == kind
                 scene.cycles.device, device = "GPU", f"{kind}: " + next(d.name for d in preferences.devices if d.type == kind)
                 break
+        if device == "CPU" and job["device"] == "gpu":
+            raise SystemExit("Blender found no graphics card it can render on")
     scene.view_settings.view_transform = "Standard"
     layer = scene.view_layers[0]
     layer.use_pass_z = layer.use_pass_object_index = True

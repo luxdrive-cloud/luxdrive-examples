@@ -483,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     pictures.add_argument("--samples", type=int, default=16, help="samples a pixel of the colour image (default 16)")
     pictures.add_argument("--doors-shut", action="store_true", help="leave the hinged doors shut (default: open to their limit)")
     pictures.add_argument("--no-lidar", action="store_true")
-    pictures.add_argument("--device", choices=("auto", "cpu"), default="auto")
+    pictures.add_argument("--device", choices=("auto", "gpu", "cpu"), default="auto", help="gpu: stop when Blender finds none, instead of using the processor")
     pictures.add_argument("--blender", help="as for export-scene")
     pictures.set_defaults(run=_render_views)
 
