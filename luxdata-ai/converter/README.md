@@ -173,6 +173,7 @@ An object's number in the images is its key in `labels.json`, where `name` is it
 
 - The camera's frame is X right, Y down, Z forward. Pixel (0, 0) is the centre of the top left pixel.
 - Views are shared out equally among the rooms. A place counts only with a floor under it and 0.3 m free around it.
+  The height is measured from the scene's floor, which can lie above the level the model gives a room.
 - Hinged doors stand open to their limit, or shut with `--doors-shut`. 3D boxes are fitted to the doors as they stand.
 - The 3D boxes are upright and fitted to the shape; their turn is not the way an object faces.
 - Depth and number come from one ray through the centre of each pixel, so no pixel mixes two objects.
@@ -186,8 +187,8 @@ Measured on 2026-12-21, 640 x 480, 16 samples a pixel, on an NVIDIA T400 with 4 
 
 | Storey | Views | Labelled | Pixels naming another object | Point to surface: median / 99 % / worst | Time |
 |---|---|---|---|---|---|
-| Digital Hub, E01 | 100 from 24 rooms | 164 objects, 1,101 boxes | 24 of 40,000 | 0.18 / 0.56 / 2.7 mm | 483 s (4.8 s each) |
-| Fantasy Office Building 1, EG | 30 from 14 rooms | 370 objects, 492 boxes | 4 of 12,000 | 0.22 / 0.53 / 6.3 mm | 156 s (5.2 s each) |
+| Digital Hub, E01 | 100 from 24 rooms | 164 objects, 1,106 boxes | 23 of 40,000 | 0.18 / 0.56 / 2.7 mm | 490 s (4.9 s each) |
+| Fantasy Office Building 1, EG | 30 from 14 rooms | 370 objects, 492 boxes | 4 of 12,000 | 0.22 / 0.53 / 6.3 mm | 160 s (5.3 s each) |
 
 Most of it is the colour image, 4.1 s each. Both label files passed the OpenLABEL 1.0.0 JSON Schema.
 
@@ -199,6 +200,45 @@ Most of it is the colour image, 4.1 s each. Both label files passed the OpenLABE
 - The sensors are ideal: no noise, no distortion, no lost rays. Glass is opaque to the camera, the depth and the lidar.
 - The rooms are as empty as the model. One storey is in the scene, so a stairwell or an atrium ends in nothing.
 - Nothing was compared with a real camera or scanner.
+
+## Runs from room to room
+
+```powershell
+luxdata run-episodes out\digital-hub E01_OKRD e01.usdc -o out\e01-runs --episodes 50 --split train
+luxdata check-splits out\e01-runs out\other-runs
+```
+
+drives a simple robot between rooms drawn at random and records every tenth of a second:
+
+| File | What it is |
+|---|---|
+| `episodes.jsonl` | One line a run: start and goal, the result, the rooms passed, how close it came to anything, what it touched |
+| `frames/00000.npz` | `state` (x, y, yaw, speed, turn), `action` (the speed and turn asked for), `scan` (72 distances, the first ahead and on to the left, up to 10 m), `goal` |
+| `report.json` | The robot, the seed, the split, the count of each result, what is assumed |
+
+- The robot is an upright cylinder, 0.25 m in radius and 1.2 m high by default, on two driven wheels. It moves by its speeds
+  alone: no weight, no slip and no physics engine.
+- **Whether it fits through a door is decided by the opening in the scene**, not by the door's nominal width. When planning it
+  keeps 7 cm free on either side.
+- The plan is made on a grid; every step is then tested against the shapes themselves.
+- A run ends as `arrived`, `collision`, `no_path` or `timed_out`. Runs without a way are kept in the list, with no frames.
+- The same seed gives the same runs, and asking for more keeps the first ones. `--disturbance` adds a random error to the speeds.
+- **A split is a whole storey.** Rooms would be too fine, because every run uses the same corridors. `check-splits` fails when a
+  storey is in more than one split.
+
+Measured on 2026-12-21:
+
+| Storey | Split | Runs | Arrived | No path | Collision | Timed out | Frames |
+|---|---|---|---|---|---|---|---|
+| Digital Hub, E01 | train | 50 | 44 | 6 | 0 | 0 | 21,446 |
+| Fantasy Office Building 1, EG | eval | 50 | 6 | 44 | 0 | 0 | 747 |
+
+Every run that arrived passed the same rooms as the space graph's route. Every run without a path is explained by it
+too: the graph has no way between the rooms either, or its way leads over another storey. The second building's wings are
+not joined in its model. As controls, 12 runs each with the doors shut and with a radius of 0.45 m all ended as `no_path`.
+
+What these runs are not: the robot knows exactly where it is, nothing else moves, the doors already stand open, and the
+floor counts as flat. They are not yet in the LeRobotDataset format.
 
 ## Shutting off a part of the services
 
@@ -341,7 +381,7 @@ file. They cover the conversion, the
 merge of two source files with different units, the validator's errors and warnings, that the class table in
 the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
 straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
-port connections and isolation on a small network, door hinges on boxes, the camera's axes on known points,
+port connections and isolation on a small network, door hinges on boxes, the camera's axes on known points, the robot on floors and walls made of boxes,
 and a scene and views of a one-door storey made by a real Blender (skipped when there is none).
 
 ## Layout
@@ -363,5 +403,7 @@ and a scene and views of a one-door storey made by a real Blender (skipped when 
 | `src/luxdata/views.py` | Where the cameras go; the OpenLABEL file |
 | `src/luxdata/pinhole.py` | The camera's geometry, outlines and boxes |
 | `src/luxdata/render_views.py` | Renders the views and checks them; runs inside Blender |
+| `src/luxdata/episodes.py` | The robot: where it fits, its plan, its steps, the runs |
+| `src/luxdata/scene_triangles.py` | Reads a scene's triangles; runs inside Blender |
 | `src/luxdata/validate.py` | Schema and consistency checks |
 | `src/luxdata/cli.py` | The `luxdata` command |

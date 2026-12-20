@@ -23,7 +23,7 @@ import pinhole  # noqa: E402
 
 LEVELS = (-0.5, 0.0, 0.5)  # heights around the camera at which it needs room
 CHECKED_PIXELS = 400
-FLOOR_M = 0.2  # how far the floor may lie below the room's own level
+FLOOR_M = 0.2  # how far the floor may lie from the room's own level
 
 
 def load(path, open_doors):
@@ -194,8 +194,10 @@ def main(scene_path, job_path, folder, result_path):
     def has_room(place):
         # A room's outline can span a void, such as an atrium's, where nothing would carry a robot.
         eye = mathutils.Vector((place["x"], place["y"], place["floor"] + job["height_m"]))
-        if tree.ray_cast(eye, mathutils.Vector((0, 0, -1)), job["height_m"] + FLOOR_M)[3] is None:
-            return False
+        ground = tree.ray_cast(eye, mathutils.Vector((0, 0, -1)), job["height_m"] + FLOOR_M)[0]
+        if ground is None or ground.z > place["floor"] + FLOOR_M:
+            return False  # a void, or a table
+        place["floor"] = ground.z  # a room's level in the model can be the raw slab's, below the finished floor
         for level in LEVELS:
             hit = tree.find_nearest(mathutils.Vector((place["x"], place["y"], place["floor"] + job["height_m"] + level)), job["clearance_m"])
             if hit[0] is not None:

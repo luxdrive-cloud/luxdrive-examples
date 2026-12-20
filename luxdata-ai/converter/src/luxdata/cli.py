@@ -7,6 +7,7 @@
     luxdata plan out/digital-hub E01_OKRD -o e01.svg
     luxdata export-scene out/digital-hub E01_OKRD arc.ifc -o e01.usdc
     luxdata render-views out/digital-hub E01_OKRD e01.usdc -o out/e01-views
+    luxdata run-episodes out/digital-hub E01_OKRD e01.usdc -o out/e01-runs
     luxdata isolate out/digital-hub ifc:<a radiator's id>
     luxdata supports out/digital-hub ifc:<a slab's id>
 
@@ -272,6 +273,78 @@ def _render_views(args: argparse.Namespace) -> int:
     return 1 if broken else 0
 
 
+def _run_episodes(args: argparse.Namespace) -> int:
+    import hashlib
+    import tempfile
+    from collections import Counter
+
+    from .dataset import read
+    from .episodes import BEAMS, DT_S, MARGIN_M, RESULTS, ROBOT, SCAN_M, STEP_OVER_M, World, floor_level, rooms_of, run, triangles_of
+    from .scene import SceneError
+
+    output = Path(args.output)
+    if output.exists() and any(output.iterdir()):
+        print(f"luxdata: {output} is not empty; give a new folder", file=sys.stderr)
+        return 2
+    if args.episodes < 1 or args.radius <= 0 or args.robot_height <= STEP_OVER_M or args.disturbance < 0:
+        print("luxdata: --episodes at least 1, --radius and --robot-height above 0, --disturbance not below 0", file=sys.stderr)
+        return 2
+    dataset = read(Path(args.folder))
+    storey = _find_space(dataset, args.storey, ("storey",))
+    if storey is None:
+        print(f"luxdata: no single storey is called {args.storey!r}", file=sys.stderr)
+        return 2
+    robot = {**ROBOT, "radius_m": args.radius, "height_m": args.robot_height}
+    rooms = rooms_of(dataset, storey["space_id"])
+    try:
+        if not rooms:
+            raise SceneError("this storey has no rooms with an outline")
+        with tempfile.TemporaryDirectory(prefix="luxdata-") as folder:
+            triangles, names, owner = triangles_of(Path(args.scene), Path(folder) / "triangles.npz", not args.doors_shut, args.blender)
+        if set(names) - {e["entity_id"] for e in dataset["entities"]}:
+            raise SceneError("the scene has objects that are not in the dataset: was it made from this one?")
+        floor = floor_level(triangles, rooms)
+        world = World(triangles, owner, floor, robot)
+        records, without_place = run(world, rooms, names, args.episodes, args.seed, args.disturbance, output)
+    except (SceneError, OSError) as problem:
+        print(f"luxdata: {problem}", file=sys.stderr)
+        return 2
+    with (output / "episodes.jsonl").open("w", encoding="utf-8", newline="\n") as lines:
+        for record in records:
+            lines.write(json.dumps(record, ensure_ascii=False) + "\n")
+    counts = Counter(r["result"] for r in records)
+    report = {
+        "generator": f"luxdata {__version__}", "dataset_id": dataset["manifest"]["dataset_id"], "storey": storey["space_id"],
+        "zone": f"{dataset['manifest']['dataset_id']}/{storey['space_id']}", "split": args.split, "seed": args.seed,
+        "scene_sha256": hashlib.sha256(Path(args.scene).read_bytes()).hexdigest(),
+        "episodes": len(records), "results": {r: counts.get(r, 0) for r in RESULTS}, "frames": sum(r["frames"] for r in records),
+        "floor_m": floor, "robot": robot, "dt_s": DT_S, "planning_margin_m": MARGIN_M, "steps_over_m": STEP_OVER_M,
+        "scan": {"beams": BEAMS, "range_m": SCAN_M, "first": "ahead", "turn": "to the left"},
+        "state": ["x_m", "y_m", "yaw_rad", "speed_m_s", "turn_rad_s"], "action": ["wanted_speed_m_s", "wanted_turn_rad_s"],
+        "disturbance": args.disturbance, "doors": "shut" if args.doors_shut else "open to their limit",
+        "rooms_without_a_place": without_place,
+        "assumed": ["the robot's size, speeds and accelerations", "doors open" if not args.doors_shut else "doors shut"],
+        "ideal": ["no slip, no weight, no physics engine", "the robot knows where it is", "nothing else moves"],
+    }
+    (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {output}: {len(records)} runs, {report['frames']} frames, split {args.split}")
+    for result in RESULTS:
+        print(f"  {result}: {counts.get(result, 0)}")
+    if without_place:
+        print(f"  rooms with no place for the robot, never drawn: {len(without_place)} of {len(rooms)}")
+    return 0
+
+
+def _check_splits(args: argparse.Namespace) -> int:
+    from .episodes import shared_zones
+
+    shared = shared_zones([Path(f) for f in args.folders])
+    for zone in shared:
+        print(f"in more than one split: {zone}")
+    print(f"{len(args.folders)} folders, {len(shared)} storeys in more than one split")
+    return 1 if shared else 0
+
+
 def _label(entity: dict, spaces: dict) -> str:
     storey = spaces.get(entity.get("storey") or "", {}).get("name")
     kind = entity["semantic"].get("predefined_type")
@@ -413,6 +486,25 @@ def main(argv: list[str] | None = None) -> int:
     pictures.add_argument("--device", choices=("auto", "cpu"), default="auto")
     pictures.add_argument("--blender", help="as for export-scene")
     pictures.set_defaults(run=_render_views)
+
+    runs = commands.add_parser("run-episodes", help="drive a simple robot from room to room through a storey's scene and record it")
+    runs.add_argument("folder")
+    runs.add_argument("storey", help="a storey's name or space_id")
+    runs.add_argument("scene", help="the scene export-scene wrote for this storey")
+    runs.add_argument("-o", "--output", required=True, help="a new folder")
+    runs.add_argument("--episodes", type=int, default=50, help="how many runs (default 50)")
+    runs.add_argument("--seed", type=int, default=0, help="the same seed gives the same runs (default 0)")
+    runs.add_argument("--split", choices=("train", "eval", "test"), default="train", help="what the runs are for (default train)")
+    runs.add_argument("--radius", type=float, default=0.25, help="the robot's radius in metres (default 0.25)")
+    runs.add_argument("--robot-height", type=float, default=1.2, help="its height in metres (default 1.2)")
+    runs.add_argument("--disturbance", type=float, default=0.0, help="random error of the speeds, for instance 0.1 (default 0)")
+    runs.add_argument("--doors-shut", action="store_true", help="leave the hinged doors shut (default: open to their limit)")
+    runs.add_argument("--blender", help="as for export-scene")
+    runs.set_defaults(run=_run_episodes)
+
+    splits = commands.add_parser("check-splits", help="whether any storey is in more than one split of these runs")
+    splits.add_argument("folders", nargs="+")
+    splits.set_defaults(run=_check_splits)
 
     against = commands.add_parser("compare", help="compare the door-to-room connections with a reference file")
     against.add_argument("folder")
