@@ -10,12 +10,15 @@
 .EXAMPLE
     .\install.ps1
     .\install.ps1 -RevitDir "C:\Program Files\Autodesk\Revit 2027\"
+    .\install.ps1 -Port 18080     # when something else uses 8080
     .\install.ps1 -Uninstall
 #>
 [CmdletBinding()]
 param(
     [string] $RevitDir = "D:\Program Files\Autodesk\Revit 2027",
     [string] $Configuration = "Release",
+    [ValidateRange(1, 65535)]
+    [int] $Port = 8080,
     [switch] $Uninstall,
     [switch] $SkipBuild
 )
@@ -113,6 +116,7 @@ if (Test-Path $legacyTargetDir) {
 
 New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
 Copy-Item (Join-Path $buildOutput '*') $targetDir -Recurse -Force
+Set-Content (Join-Path $targetDir 'port.txt') $Port -Encoding ascii
 Copy-Item (Join-Path $projectDir 'BimTwin.RevitBridge.addin') $manifest -Force
 
 Write-Host ''
@@ -121,4 +125,4 @@ Write-Host "  manifest : $manifest"
 Write-Host "  assembly : $targetDir\BimTwin.RevitBridge.dll"
 Write-Host ''
 Write-Host 'Restart Revit 2027. Then check the BimTwin ribbon tab, or run:' -ForegroundColor Cyan
-Write-Host '  Test-NetConnection 127.0.0.1 -Port 8080'
+Write-Host "  Test-NetConnection 127.0.0.1 -Port $Port"

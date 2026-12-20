@@ -38,8 +38,12 @@ different `RevitAPI.dll`, so it does not load. Hence this project, which targets
 ```powershell
 .\install.ps1                                      # build + install for the current user
 .\install.ps1 -RevitDir "C:\Program Files\Autodesk\Revit 2027\"
+.\install.ps1 -Port 18080                          # when something else uses 8080
 .\install.ps1 -Uninstall
 ```
+
+With another port, pass it to `test-bridge.ps1 -Port` too. The npm MCP server always calls 8080. When the port is
+taken, the add-in says so at startup and does not load.
 
 Then **restart Revit 2027** — add-ins are only read at startup. Confirm it
 loaded in any of three ways:

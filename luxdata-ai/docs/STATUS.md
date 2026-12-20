@@ -301,6 +301,11 @@ Measured on the membrane-structure warehouse model (2026-11-26): 23,639 members 
 surface area 1,467.2 m², `model.glb` 60.1 MB (uncompressed — Draco would bring it to about 1/6, but the decoder
 would have to be self-hosted, so it was not applied).
 
+**The member count is in doubt (2026-12-20).** Until then the tool counted the faces of a flat-shaded GLB as members of
+their own: four boxes gave 24. It now stitches split hard edges. Run again on that `model.glb`, because the source file
+was not at hand, it gives 6,577 members, but 32 of them are 20 m wide, so some separate members are probably joined now.
+Neither figure is a count to rely on; it has to be run on the source and checked against the drawings.
+
 ### How to start it
 
 ```powershell

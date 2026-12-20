@@ -18,6 +18,8 @@ is built from a small number of repeated members, and those members are
 *disconnected shells*. So the members can be recovered without any BIM data:
 
   1. connected components over the edge graph  -> one component per member
+     (a file that stores hard edges as duplicate vertices, as glTF does, is
+     stitched back together first - see `stitch_split_edges`)
   2. a shape signature per component           -> identical members group
   3. aspect ratio                              -> linear / planar / block
 
@@ -164,6 +166,43 @@ for a, b in edges:
     ra, rb = find(int(a)), find(int(b))
     if ra != rb:
         parent[rb] = ra
+
+
+
+def stitch_split_edges():
+    """Join the faces of one member that the file stores with vertices of their own.
+
+    glTF has one normal per vertex, so a hard edge is written as two edges in the same
+    place and a box arrives as six loose faces. Only an edge with ONE face is a candidate,
+    and only when exactly two of them coincide: those are the two sides of one hard edge.
+    More than two is where members touch, and the file does not say which belong together.
+    They are counted, not joined. Coinciding points alone never join anything, because
+    members that meet at a corner share those too.
+
+    The limit: open-ended members (tubes without end faces) that meet end to end look the
+    same as one hard edge, and are joined into one.
+
+    Returns (edges joined, places left alone).
+    """
+    loop_edge = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("edge_index", loop_edge)
+    open_edges = edges[np.bincount(loop_edge, minlength=ne) == 1]
+    if not len(open_edges):
+        return 0, 0
+    _, point = np.unique(np.round(co / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    ends = np.sort(point.reshape(-1)[open_edges], axis=1)
+    place = ends[:, 0] * (int(point.max()) + 1) + ends[:, 1]
+    order = np.argsort(place, kind="stable")
+    _, start, count = np.unique(place[order], return_index=True, return_counts=True)
+    for at in start[count == 2]:
+        ra, rb = find(int(open_edges[order[at]][0])), find(int(open_edges[order[at + 1]][0]))
+        if ra != rb:
+            parent[rb] = ra
+    return int((count == 2).sum()), int((count > 2).sum())
+
+
+stitched, ambiguous = stitch_split_edges()
+info(f"{stitched:,} hard edges stitched, {ambiguous:,} places where more than two faces meet left alone")
 
 labels = np.fromiter((find(i) for i in range(nv)), dtype=np.int64, count=nv)
 _roots, part_of_vert = np.unique(labels, return_inverse=True)
@@ -323,6 +362,8 @@ progress(0.95, "writing the BOM", stage="bom")
 totals = {
     "members": int(n_parts),
     "types": len(types),
+    # Not zero: members touch along an edge there, and some may be counted in pieces.
+    "ambiguousEdges": ambiguous,
     "faces": int(nf),
     "area_m2": round(float(area_per_part.sum()), 2),
     "linearLength_m": round(sum(t.get("totalLength_m", 0.0) for t in types), 2),

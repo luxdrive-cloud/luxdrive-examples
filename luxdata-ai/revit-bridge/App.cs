@@ -59,7 +59,7 @@ public sealed class App : IExternalApplication
             registry.Add(new ExportRoomsCommand());
             registry.Add(new BridgeInfoCommand(registry));
 
-            _server = new BridgeServer(registry, Log);
+            _server = new BridgeServer(registry, Log, BridgeServer.ConfiguredPort());
             _server.Start();
 
             BuildRibbon(application);

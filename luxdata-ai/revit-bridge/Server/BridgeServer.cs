@@ -30,6 +30,22 @@ public sealed class BridgeServer : IAsyncDisposable
         _port = port;
     }
 
+    /// <summary>
+    /// The port to listen on: the number in `port.txt` beside the add-in (written by
+    /// `install.ps1 -Port`), or <see cref="DefaultPort"/> when there is no such file.
+    /// </summary>
+    public static int ConfiguredPort()
+    {
+        var file = Path.Combine(Path.GetDirectoryName(typeof(BridgeServer).Assembly.Location)!, "port.txt");
+        if (!File.Exists(file))
+        {
+            return DefaultPort;
+        }
+        return int.TryParse(File.ReadAllText(file).Trim(), out var port) && port is > 0 and <= 65535
+            ? port
+            : throw new InvalidDataException($"{file} does not hold a port number");
+    }
+
     public bool IsRunning => _listener is not null;
     public int Port => _port;
 
@@ -40,8 +56,20 @@ public sealed class BridgeServer : IAsyncDisposable
             return;
         }
 
-        _listener = new TcpListener(IPAddress.Loopback, _port);
-        _listener.Start();
+        // Exclusive: Windows otherwise lets this socket take over the loopback side of a port
+        // that another program (a web site on *:8080, say) already serves on every address.
+        var listener = new TcpListener(IPAddress.Loopback, _port) { ExclusiveAddressUse = true };
+        try
+        {
+            listener.Start();
+        }
+        catch (SocketException ex)
+        {
+            throw new InvalidOperationException(
+                $"port {_port} is not available ({ex.SocketErrorCode}). "
+                + "Close Revit and run install.ps1 -Port <another port>.", ex);
+        }
+        _listener = listener;
         _cts = new CancellationTokenSource();
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_cts.Token));
         _log($"listening on 127.0.0.1:{_port}");

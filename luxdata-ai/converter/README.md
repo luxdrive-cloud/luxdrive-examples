@@ -62,7 +62,13 @@ them. It does not need Revit. Give the architectural extract first, then its roo
 Measured on 2026-12-20 on the exports of one building in three documents (architecture with 113 rooms, structure,
 services), made before the add-in wrote levels and door rooms: 13,051 entities, 137 spaces and 28,286 relations, with
 no schema errors, duplicate identifiers or missing references. None of its 133 doors joins a room, for the reason
-above. The result was not compared with the model in Revit.
+above.
+
+The architecture of the same building, exported again with the current add-in in Revit 2027: of its 133 doors, 113 join
+two rooms, 14 one and 6 none. All 240 of those relations lead to a room on the door's own storey whose box is within
+300 mm of the door's. That shows the two belong together; it was not compared with a plan by eye. 18 of the 113 rooms
+are reached by no door. The structural and services models were not exported again, so matching storeys by elevation
+across documents has been tested only on small hand-written exports.
 
 ## Validate
 
