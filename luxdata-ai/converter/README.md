@@ -238,7 +238,7 @@ too: the graph has no way between the rooms either, or its way leads over anothe
 not joined in its model. As controls, 12 runs each with the doors shut and with a radius of 0.45 m all ended as `no_path`.
 
 What these runs are not: the robot knows exactly where it is, nothing else moves, the doors already stand open, and the
-floor counts as flat. They are not yet in the LeRobotDataset format.
+floor counts as flat. [`lerobot-export/`](../lerobot-export/) turns them into a LeRobotDataset.
 
 ## Shutting off a part of the services
 

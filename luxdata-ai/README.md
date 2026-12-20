@@ -43,7 +43,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | Revit exports to dataset | Working, with tests, on the exports of one building. Doors join rooms through Revit's From Room and To Room, which needs an export made with the add-in of 2026-12-20 or later |
 | One storey as an OpenUSD scene with collision shapes and door hinges | Working for IFC, with tests. Passes OpenUSD's own validators, and all 37 door leaves of two sample storeys open and shut in MuJoCo. Leaf mass, opening angle and the gap around a leaf are assumed |
 | Virtual camera, depth, object index and lidar along a walk through a storey, with OpenLABEL labels | Working for IFC, with tests. Checked against rays cast without the renderer. Ideal sensors, plain colours and made-up lamps; not compared with a real sensor |
-| Runs of a simple robot from room to room, with state, action and a distance scan | Working for IFC, with tests. Moved by its speeds, without a physics engine; not yet in the LeRobotDataset format |
+| Runs of a simple robot from room to room, with state, action and a distance scan | Working for IFC, with tests. Moved by its speeds, without a physics engine. [`lerobot-export/`](lerobot-export/) writes them as a LeRobotDataset v3.0 and reads them back |
 
 Two things to know before you start:
 
