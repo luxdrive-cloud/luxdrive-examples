@@ -26,6 +26,12 @@ SAMPLES = {
             "ventilation.ifc": "c0a1807875957c4154d45d14a3b5ed480dd3178a5bdc3262302a7eccf76d5cb1",
         },
     },
+    "fantasy_office_building_1": {
+        "base": f"{IFC_BENCH}/fantasy_office_building_1",
+        "files": {
+            "arc.ifc": "2b0fcd8f8abc9000043ea575b22a9153f75219edc3437c157348cbfcc4358569",
+        },
+    },
 }
 
 

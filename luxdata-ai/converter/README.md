@@ -121,6 +121,19 @@ The space graph of the same dataset:
 | Rooms nothing leads to | 6: two lifts and four service shafts. The model has no lift object and no lift door |
 | Against the reference (upper storey, 25 doors, 50 door-room pairs) | 50 of 50 correct: precision 1.0, recall 1.0, F1 1.0 |
 
+A second building, [Fantasy Office Building 1](../samples) (one architectural file, 13 MB), converted in 16 s:
+
+| | |
+|---|---|
+| Records | 4,923, with no schema errors, duplicate identifiers or missing references |
+| Doors | 34: 26 join two rooms, 8 join one, 0 join none. Every probe landed at 0.15 m |
+| Rooms that can reach each other | The largest group is 4 of 44 rooms, in 18 groups |
+
+The doors were placed, but the graph is in pieces: this model has rooms for its four wings and their toilets and
+none for the corners, cores and stairs between them. The space graph is only as connected as the model's rooms.
+The validator shows it (`rooms_in_largest_group`, `groups` in the report's summary); it cannot repair it. There is
+no reference for this building, so the door connections were looked at on the plan and not counted.
+
 What these numbers do and do not say:
 
 - The output is consistent with the specification, and the door connections agree with one storey read by eye.

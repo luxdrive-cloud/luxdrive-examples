@@ -43,5 +43,27 @@ outlines and door positions, with the converter's own connections hidden. Mind i
 too: the plan comes from the same model geometry the converter reads, so the reference checks the converter's
 reasoning and not the model against the building; it covers one storey; and the converter's developer made it.
 
+## Fantasy Office Building 1
+
+A five-storey office building of four wings around a courtyard, as one IFC4 file exported from Autodesk Revit 2025.
+A student project, used here as a second building of a different shape.
+
+| | |
+|---|---|
+| Author and rights holder | TUM Students, BIM Fundamentals SS2025 (Technical University of Munich) |
+| License | MIT, Copyright (c) 2025 (see [`fantasy_office_building_1/LICENSE.txt`](fantasy_office_building_1/LICENSE.txt)) |
+| Original source | None given. The license is as stated by IFC-Bench in the model's own `license.txt`; there is no publication by the authors to check it against |
+| Downloaded from | [IFC-Bench](https://huggingface.co/datasets/ifc-bench/ifc-bench/tree/main/projects/fantasy_office_building_1), revision `2cf7ed638dda9e2e5ab8ffbf235d66c938ad6bc1` |
+| Files | `arc.ifc` (13.4 MB) |
+
+What to expect from it:
+
+- 5 storeys, 44 rooms, 34 doors, in metres. Much of the building is curtain wall: 828 members and 453 plates.
+- The rooms are the four wings and the toilets inside them. There is no room for the corners, cores and stairs
+  between the wings, so the rooms do not form one connected graph: nothing in the dataset can say how to get from
+  one wing to the next. This is a property of the model, and a useful test of what the converter reports about it.
+
+## Using a sample
+
 A dataset made from a sample is a derived work of that model: keep the license and the rights holder with it. The
 converter writes both into `dataset.json` when you pass them as above.
