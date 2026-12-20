@@ -100,8 +100,8 @@ def test_a_leaf_stops_at_what_stands_in_its_way(angle, box, clear_to):
 # ---- the whole way, with a real Blender ------------------------------------------------------
 
 
-def make_storey(path):
-    """A floor, a wall and the door above, as an IFC file in millimetres."""
+def make_storey(path, rooms=False):
+    """A floor, a wall and the door above, as an IFC file in millimetres; with `rooms`, one on either side of the door."""
     run = ifcopenshell.api.run
     ifc = run("project.create_file", version="IFC4")
     project = run("root.create_entity", ifc, ifc_class="IfcProject", name="Test")
@@ -124,13 +124,19 @@ def make_storey(path):
         shape.Items = [item for one in shapes for item in one.Items]
         run("geometry.assign_representation", ifc, product=product, representation=shape)
         run("geometry.edit_object_placement", ifc, product=product, matrix=matrix, is_si=True)
-        run("spatial.assign_container", ifc, products=[product], relating_structure=storey)
+        if ifc_class == "IfcSpace":
+            run("aggregate.assign_object", ifc, products=[product], relating_object=storey)
+        else:
+            run("spatial.assign_container", ifc, products=[product], relating_structure=storey)
         return product
 
     add("IfcSlab", "Floor", [[((-5, -5, -0.2), (5, 5, 0))]], placed(0, (10, 20, 3)))
     add("IfcWall", "Wall", [[((-2, 0, 0), (0, 0.15, 2.5))]], placed(30, (10, 20, 3)))
     door = add("IfcDoor", "Door", [JAMBS, [LEAF], [HANDLE_HIGH]], placed(30, (10, 20, 3)))
     door.OperationType = "SINGLE_SWING_LEFT"
+    if rooms:
+        add("IfcSpace", "Front", [[((-2, 0.15, 0), (2, 3, 2.5))]], placed(30, (10, 20, 3)))
+        add("IfcSpace", "Back", [[((-2, -3, 0), (2, 0, 2.5))]], placed(30, (10, 20, 3)))
     ifc.write(str(path))
 
 

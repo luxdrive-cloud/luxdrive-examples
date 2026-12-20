@@ -6,6 +6,7 @@
     luxdata route out/digital-hub 0-8 2-13
     luxdata plan out/digital-hub E01_OKRD -o e01.svg
     luxdata export-scene out/digital-hub E01_OKRD arc.ifc -o e01.usdc
+    luxdata render-views out/digital-hub E01_OKRD e01.usdc -o out/e01-views
     luxdata isolate out/digital-hub ifc:<a radiator's id>
     luxdata supports out/digital-hub ifc:<a slab's id>
 
@@ -213,6 +214,64 @@ def _export_scene(args: argparse.Namespace) -> int:
     return 1 if broken else 0
 
 
+def _render_views(args: argparse.Namespace) -> int:
+    from .dataset import read
+    from .pinhole import intrinsics
+    from .scene import SceneError
+    from .views import lights_of, openlabel, render, way_of
+
+    size = re.fullmatch(r"(\d+)x(\d+)", args.size)
+    if not size or not (10 <= args.fov <= 150) or args.views < 1 or args.samples < 2:
+        print("luxdata: --size is like 640x480, --fov 10 to 150 degrees, --views at least 1, --samples at least 2", file=sys.stderr)
+        return 2
+    output = Path(args.output)
+    if output.exists() and any(output.iterdir()):
+        print(f"luxdata: {output} is not empty; give a new folder", file=sys.stderr)
+        return 2
+    dataset = read(Path(args.folder))
+    storey = _find_space(dataset, args.storey, ("storey",))
+    if storey is None:
+        print(f"luxdata: no single storey is called {args.storey!r}", file=sys.stderr)
+        return 2
+    lidar = None if args.no_lidar else {"rings": 16, "columns": 900, "lowest_deg": -15.0, "highest_deg": 15.0, "range_m": 50.0}
+    job = {"camera": intrinsics(int(size[1]), int(size[2]), args.fov), "views": args.views, "samples": args.samples,
+           "height_m": args.height, "clearance_m": 0.3, "open_doors": not args.doors_shut, "device": args.device,
+           "lidar": lidar, "places": way_of(dataset, storey["space_id"]), "lamps": lights_of(dataset, storey["space_id"])}
+    try:
+        if not job["places"]:
+            raise SceneError("no room of this storey is joined to another, so there is no way for a camera")
+        seen = render(Path(args.scene), job, output, args.blender)
+        if not seen["views"]:
+            raise SceneError("no place on the way has room for the camera at this height")
+        unknown = {o["entity_id"] for o in seen["objects"]} - {e["entity_id"] for e in dataset["entities"]}
+        if unknown:
+            raise SceneError(f"{len(unknown)} objects of the scene are not in the dataset: was it made from this one?")
+    except (SceneError, OSError) as problem:
+        print(f"luxdata: {problem}", file=sys.stderr)
+        return 2
+    labels = openlabel(dataset, storey, seen)
+    (output / "labels.json").write_text(json.dumps(labels, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    check = seen["check"]
+    report = {
+        "generator": f"luxdata {__version__}", "dataset_id": dataset["manifest"]["dataset_id"], "storey": storey["space_id"],
+        "views": len(seen["views"]), "rooms_seen_from": len({v["room"] for v in seen["views"]}), "places": seen["places"],
+        "objects_labelled": len(labels["openlabel"]["objects"]), "camera": seen["camera"], "lidar": lidar,
+        "assumed": ["lamps", "surface colours by class", "camera height", "doors open to their limit" if not args.doors_shut else "doors shut"],
+        "ideal": ["no lens distortion", "no sensor noise", "glass is opaque to the camera, the depth and the lidar"],
+        "check": check, "seconds": seen["seconds"], "device": seen["device"], "blender": seen["blender"],
+    }
+    (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    off = check["depth_point_to_surface_m"]
+    print(f"wrote {output}: {report['views']} views from {report['rooms_seen_from']} rooms, {report['objects_labelled']} objects labelled")
+    print(f"  checked against separate rays: {check['index_differs']} of {check['pixels_checked']} pixels name another object")
+    if off:
+        print(f"  depth to the object's surface: median {off['median'] * 1000:.2f} mm, 99 % within {off['p99'] * 1000:.2f} mm, worst {off['max'] * 1000:.2f} mm")
+    print(f"  {sum(seen['seconds'].values()):.0f} s on {seen['device']}")
+    # Pixels on the edge between two objects may fall either way; more than a few are an error in the camera.
+    broken = check["index_differs"] > 0.01 * check["pixels_checked"] or (off and off["p99"] > 0.01)
+    return 1 if broken else 0
+
+
 def _label(entity: dict, spaces: dict) -> str:
     storey = spaces.get(entity.get("storey") or "", {}).get("name")
     kind = entity["semantic"].get("predefined_type")
@@ -338,6 +397,22 @@ def main(argv: list[str] | None = None) -> int:
     scene.add_argument("--report", help="where to write the report (default: beside the scene)")
     scene.add_argument("--blender", help="Blender, whose USD library writes the file (default: BW_BLENDER_EXE, then the PATH)")
     scene.set_defaults(run=_export_scene)
+
+    pictures = commands.add_parser("render-views", help="colour, depth, object index, lidar and labels along a walk through a storey's scene")
+    pictures.add_argument("folder")
+    pictures.add_argument("storey", help="a storey's name or space_id")
+    pictures.add_argument("scene", help="the scene export-scene wrote for this storey")
+    pictures.add_argument("-o", "--output", required=True, help="a new folder")
+    pictures.add_argument("--views", type=int, default=100, help="how many, shared out equally among the rooms (default 100)")
+    pictures.add_argument("--size", default="640x480", help="pixels (default 640x480)")
+    pictures.add_argument("--fov", type=float, default=80.0, help="horizontal field of view in degrees (default 80)")
+    pictures.add_argument("--height", type=float, default=1.2, help="the camera's height above the floor in metres (default 1.2)")
+    pictures.add_argument("--samples", type=int, default=16, help="samples a pixel of the colour image (default 16)")
+    pictures.add_argument("--doors-shut", action="store_true", help="leave the hinged doors shut (default: open to their limit)")
+    pictures.add_argument("--no-lidar", action="store_true")
+    pictures.add_argument("--device", choices=("auto", "cpu"), default="auto")
+    pictures.add_argument("--blender", help="as for export-scene")
+    pictures.set_defaults(run=_render_views)
 
     against = commands.add_parser("compare", help="compare the door-to-room connections with a reference file")
     against.add_argument("folder")

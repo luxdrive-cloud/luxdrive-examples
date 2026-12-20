@@ -152,6 +152,54 @@ Measured on 2026-12-21:
 As a control, the 37 leaves of the two architectural scenes were swung the wrong way: every one ran into its own frame.
 In [MuJoCo](../simulation) all 37 open fully and shut again.
 
+## Virtual cameras and labels
+
+```powershell
+luxdata render-views out\digital-hub E01_OKRD e01.usdc -o out\e01-views --views 100
+```
+
+walks a camera through the storey's scene, room to room along the space graph, and writes for every view:
+
+| File | What it is |
+|---|---|
+| `rgb/00000.png` | The colour image |
+| `depth/00000.png` | 16 bit, millimetres along the camera's Z; 0 where there is nothing |
+| `index/00000.png` | 16 bit, the number of the object in each pixel; 0 for none |
+| `lidar/00000.npz` | `points` in the camera's frame, the object's number in `index`, the `ring`: 16 rings of 900 rays from -15 to 15 degrees |
+| `labels.json` | [ASAM OpenLABEL](https://www.asam.net/standards/detail/openlabel/) 1.0.0: camera, poses, a 3D box for each object, and for each view the 2D box of what is visible, its pixels and the visible share |
+| `report.json` | What was assumed, what was checked, how long it took |
+
+An object's number in the images is its key in `labels.json`, where `name` is its `entity_id` and `type` its class.
+
+- The camera's frame is X right, Y down, Z forward. Pixel (0, 0) is the centre of the top left pixel.
+- Views are shared out equally among the rooms. A place counts only with a floor under it and 0.3 m free around it.
+- Hinged doors stand open to their limit, or shut with `--doors-shut`. 3D boxes are fitted to the doors as they stand.
+- The 3D boxes are upright and fitted to the shape; their turn is not the way an object faces.
+- Depth and number come from one ray through the centre of each pixel, so no pixel mixes two objects.
+- The same input gives the same depth, numbers, lidar and labels.
+
+**It checks itself with rays that do not come from the renderer.** In every view 400 random pixels are cast again; the object
+must be the same, and the point that depth and camera give must lie on that object's surface. Exit code 1 means more than
+1 % of the pixels name another object, or 1 % of the points are over 10 mm off.
+
+Measured on 2026-12-21, 640 x 480, 16 samples a pixel, on an NVIDIA T400 with 4 GB, a small card:
+
+| Storey | Views | Labelled | Pixels naming another object | Point to surface: median / 99 % / worst | Time |
+|---|---|---|---|---|---|
+| Digital Hub, E01 | 100 from 24 rooms | 164 objects, 1,101 boxes | 24 of 40,000 | 0.18 / 0.56 / 2.7 mm | 483 s (4.8 s each) |
+| Fantasy Office Building 1, EG | 30 from 14 rooms | 370 objects, 492 boxes | 4 of 12,000 | 0.22 / 0.53 / 6.3 mm | 156 s (5.2 s each) |
+
+Most of it is the colour image, 4.1 s each. Both label files passed the OpenLABEL 1.0.0 JSON Schema.
+
+**What these pictures are not:**
+
+- Not photographs. Every class has one plain colour, so a network trained on the colour images can learn the colour and not the
+  thing. Depth, numbers and lidar do not have that problem.
+- The lamps are made up: one under each ceiling. Models say little about light.
+- The sensors are ideal: no noise, no distortion, no lost rays. Glass is opaque to the camera, the depth and the lidar.
+- The rooms are as empty as the model. One storey is in the scene, so a stairwell or an atrium ends in nothing.
+- Nothing was compared with a real camera or scanner.
+
 ## Shutting off a part of the services
 
 ```powershell
@@ -293,8 +341,8 @@ file. They cover the conversion, the
 merge of two source files with different units, the validator's errors and warnings, that the class table in
 the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
 straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
-port connections and isolation on a small network, door hinges on boxes, and a scene of a one-door storey written by a
-real Blender (skipped when there is none).
+port connections and isolation on a small network, door hinges on boxes, the camera's axes on known points,
+and a scene and views of a one-door storey made by a real Blender (skipped when there is none).
 
 ## Layout
 
@@ -312,5 +360,8 @@ real Blender (skipped when there is none).
 | `src/luxdata/services.py` | The services network read back from a dataset; which valves shut an object off |
 | `src/luxdata/scene.py` | A storey as the parts of a scene; swinging the door leaves; starting Blender |
 | `src/luxdata/usd_writer.py` | Writes the OpenUSD file and checks it; runs inside Blender |
+| `src/luxdata/views.py` | Where the cameras go; the OpenLABEL file |
+| `src/luxdata/pinhole.py` | The camera's geometry, outlines and boxes |
+| `src/luxdata/render_views.py` | Renders the views and checks them; runs inside Blender |
 | `src/luxdata/validate.py` | Schema and consistency checks |
 | `src/luxdata/cli.py` | The `luxdata` command |
