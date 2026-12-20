@@ -52,7 +52,9 @@ def load(path, open_doors):
         owner = prim
         while not owner.GetAttribute("luxdata:entityId").HasAuthoredValue():
             owner = owner.GetParent()
-        entity = objects.setdefault(owner.GetAttribute("luxdata:entityId").Get(), {"meshes": [], "class": str(owner.GetParent().GetName())})
+        kind = owner.GetAttribute("luxdata:kind")  # furniture added by luxdata.furnish names what it is
+        entity = objects.setdefault(owner.GetAttribute("luxdata:entityId").Get(), {
+            "meshes": [], "class": kind.Get() if kind and kind.HasAuthoredValue() else str(owner.GetParent().GetName())})
         entity["meshes"].append((points, numpy.array(mesh.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3),
                                  tuple(mesh.GetDisplayColorAttr().Get()[0])))
     for index, entity_id in enumerate(sorted(objects), start=1):
@@ -275,7 +277,7 @@ def main(scene_path, job_path, folder, result_path):
     total = len(chosen) * camera["width"] * camera["height"]
     Path(result_path).write_text(json.dumps({
         "camera": camera, "views": views,
-        "objects": [{"index": o["index"], "entity_id": e, "cuboid": pinhole.upright_cuboid(o["triangles"].reshape(-1, 3))}
+        "objects": [{"index": o["index"], "entity_id": e, "class": o["class"], "cuboid": pinhole.upright_cuboid(o["triangles"].reshape(-1, 3))}
                     for e, o in objects.items()],
         "places": {"on_the_way": len(job["places"]), "with_room": len(free), "used": len(chosen)},
         "check": {

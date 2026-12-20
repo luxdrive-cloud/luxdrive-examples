@@ -240,6 +240,39 @@ not joined in its model. As controls, 12 runs each with the doors shut and with 
 What these runs are not: the robot knows exactly where it is, nothing else moves, the doors already stand open, and the
 floor counts as flat. [`lerobot-export/`](../lerobot-export/) turns them into a LeRobotDataset.
 
+## Furniture the model leaves out
+
+```powershell
+luxdata furnish out\digital-hub E01_OKRD e01.usdc -o e01-furnished-0.usdc --seed 0
+luxdata run-episodes out\digital-hub E01_OKRD e01-furnished-0.usdc -o out\e01-furnished-runs
+```
+
+writes a copy of a storey's scene with desks, cabinets and shelves against the walls, and chairs, boxes, bins and screens
+anywhere, until they cover `--share` of the open floor (default 13 %, what things the model lacked took in one scanned
+laboratory, see [`field/`](../field/)). Each piece is a few boxes; its size is drawn between the bounds in
+`src/luxdata/furnish.py` and marked `luxdata:valueSource = "assumed"`, and `luxdata:kind` says what it is. The views and the runs
+take such a scene as it is, and the labels name a piece by its kind.
+
+- Nothing is put in a wall or another piece, within 1 m of a door, shut or open, or within 0.6 m of a stair.
+- **No piece closes a way.** What the robot could reach before, with the doors open and with them shut, it can still reach.
+  This is judged on the grid the runs plan on, from what each piece has at the robot's height.
+- The same seed gives the same pieces in the same places; another seed, another room.
+
+Measured on 2026-12-21, Digital Hub E01, 50 runs with the same seed in the bare storey and in three furnished ones (401 to 430
+pieces on 116 of 889 m² each):
+
+| Scene | Arrived | No path | Collision | Timed out |
+|---|---|---|---|---|
+| Bare | 47 | 3 | 0 | 0 |
+| Furnished, seed 0 | 46 | 4 | 0 | 0 |
+| Furnished, seed 1 | 46 | 3 | 1 | 0 |
+| Furnished, seed 2 | 45 | 5 | 0 | 0 |
+
+The three runs without a path in the bare storey have none in any. Every other one started or ended in a corner the robot
+cannot reach in the bare storey either, such as behind a column: with furniture, fewer places are left to draw from, and those
+corners are drawn more often. No furnished storey has a part cut off that the bare one has joined. The one collision is the
+robot's steering: it came 2 mm closer to a chair than its radius.
+
 ## Shutting off a part of the services
 
 ```powershell
@@ -382,7 +415,8 @@ merge of two source files with different units, the validator's errors and warni
 the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
 straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
 port connections and isolation on a small network, door hinges on boxes, the camera's axes on known points, the robot on floors and walls made of boxes,
-and a scene and views of a one-door storey made by a real Blender (skipped when there is none).
+furniture that keeps clear of walls, doors and ways on boxes,
+and a scene, furniture, views and runs of a one-door storey made by a real Blender (skipped when there is none).
 
 ## Layout
 
@@ -395,6 +429,7 @@ and a scene and views of a one-door storey made by a real Blender (skipped when 
 | `src/luxdata/space_graph.py` | Room footprints, which rooms doors, stairs and open passages join, routes |
 | `src/luxdata/openings.py` | Where a door is hinged, checked against its handle; which of its solids is the leaf |
 | `src/luxdata/plan.py` | The SVG plan of a storey |
+| `src/luxdata/furnish.py`, `furnish_writer.py` | Furniture put into a scene at random, and its writer inside Blender |
 | `src/luxdata/reference.py` | Comparison with a reference graph |
 | `src/luxdata/structure.py` | What rests on what, from the boxes |
 | `src/luxdata/services.py` | The services network read back from a dataset; which valves shut an object off |

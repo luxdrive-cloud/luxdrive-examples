@@ -17,6 +17,9 @@ COLOURS = {
     "Wall": (0.80, 0.80, 0.78), "Slab": (0.62, 0.62, 0.62), "Covering": (0.86, 0.84, 0.78), "Door": (0.55, 0.36, 0.22),
     "Window": (0.55, 0.72, 0.85), "Plate": (0.55, 0.72, 0.85), "Column": (0.50, 0.52, 0.58), "Stair": (0.70, 0.66, 0.60),
 }
+# Added furniture (luxdata.furnish), as made up as the colours above.
+COLOURS.update({"desk": (0.62, 0.48, 0.32), "chair": (0.25, 0.27, 0.30), "cabinet": (0.76, 0.77, 0.79), "shelf": (0.58, 0.45, 0.30),
+                "box": (0.72, 0.58, 0.40), "bin": (0.30, 0.30, 0.30), "divider": (0.45, 0.55, 0.60)})
 OTHER_COLOUR = (0.70, 0.70, 0.72)
 
 

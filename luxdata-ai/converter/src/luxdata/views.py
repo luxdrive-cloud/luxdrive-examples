@@ -201,7 +201,7 @@ def openlabel(dataset: dict, storey: dict, seen: dict) -> dict:
                                                      0.0, camera["fy"], camera["cy"], 0.0, 0.0, 0.0, 1.0, 0.0],
                                    "distortion_coeffs": [0.0, 0.0, 0.0, 0.0, 0.0]}}}},
         "objects": {
-            str(o["index"]): {"name": o["entity_id"], "type": entities[o["entity_id"]]["semantic"]["class"],
+            str(o["index"]): {"name": o["entity_id"], "type": entities[o["entity_id"]]["semantic"]["class"] if o["entity_id"] in entities else o["class"],
                               "coordinate_system": "map",
                               "object_data": {"cuboid": [{"name": "box", "val": o["cuboid"], "coordinate_system": "map"}]}}
             for o in seen["objects"] if str(o["index"]) in in_view

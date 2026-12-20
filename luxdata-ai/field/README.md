@@ -48,6 +48,25 @@ A level lidar with 360 beams, at 100 places with 40 cm free around them:
 Of the beams that met the building itself first, 71 % and 74 % were within 10 cm. So a lidar simulated in the bare model is not a
 stand-in for one in the furnished room, and most of the difference is furniture.
 
+### With furniture put in at random
+
+The same comparison with `luxdata furnish` scenes of the model, three seeds, each about 150 pieces on 13 % of the open floor
+(the share measured above). Nothing was put where the real furniture stands; only how much of it there is was taken from the
+scan.
+
+| Scene | Floor taken, 0.1 to 1.2 m | Lidar at 0.3 m: median reach | Under 1 m | Lidar at 1.2 m: median reach | Beams within 10 cm of the scan, 0.3 m / 1.2 m |
+|---|---|---|---|---|---|
+| Scan | 86.3 m² | 1.98 to 2.09 m | 14 to 18 % | 2.50 to 2.68 m | |
+| Bare model | 48.7 m² | 2.70 m | 7 % | 2.92 m | 30 % / 42 % |
+| Furnished, three seeds | 83.2 to 85.0 m² | 1.65 to 1.90 m | 21 to 24 % | 2.46 to 2.58 m | 21 to 24 % / 35 to 39 % |
+
+The scan's columns differ a little between rows because each scene leaves other places free for the lidar.
+
+- **How much stands in the way now matches**, and so does how far a lidar reaches at 1.2 m. At 0.3 m the furnished scenes are a
+  little more crowded than the room: low beams stop sooner than in the scan.
+- **Beam by beam they agree less**, because the pieces are not where the real ones are. Furniture at random makes a scene like the
+  room, not a copy of it.
+
 ## Limits
 
 - **The model was made of the place as it is, not drawn before it was built**, and possibly from this very scan. The figures say

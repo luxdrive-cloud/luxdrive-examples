@@ -129,7 +129,10 @@ def lidar(tree, points, label, setting, places, floor, height, random):
             "only_model": int((numpy.isfinite(model) & ~numpy.isfinite(real)).sum()), "only_scan": int((~numpy.isfinite(model) & numpy.isfinite(real)).sum()),
             "median_mm": round(float(numpy.median(off)) * 1000, 1), "median_size_mm": round(float(numpy.median(abs(off))) * 1000, 1),
             **{f"within_{c}_cm": round(float((abs(off) <= c / 100).mean()), 4) for c in (2, 5, 10)},
-            "scan_nearer_by_20_cm": round(float((off < -0.2).mean()), 4), "scan_further_by_20_cm": round(float((off > 0.2).mean()), 4)}
+            "scan_nearer_by_20_cm": round(float((off < -0.2).mean()), 4), "scan_further_by_20_cm": round(float((off > 0.2).mean()), 4),
+            # How far beams reach, each side on its own: a model with made-up furniture can match these without matching beam by beam.
+            "reach": {side: {"median_m": round(float(numpy.median(d[both])), 3), **{f"under_{m}_m": round(float((d[both] < m).mean()), 4) for m in (0.5, 1, 2)}}
+                      for side, d in (("model", model), ("scan", real))}}
 
 
 def compare(triangles, points, label, setting):

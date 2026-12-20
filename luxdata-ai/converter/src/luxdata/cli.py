@@ -8,6 +8,7 @@
     luxdata export-scene out/digital-hub E01_OKRD arc.ifc -o e01.usdc
     luxdata render-views out/digital-hub E01_OKRD e01.usdc -o out/e01-views
     luxdata run-episodes out/digital-hub E01_OKRD e01.usdc -o out/e01-runs
+    luxdata furnish out/digital-hub E01_OKRD e01.usdc -o e01-furnished-0.usdc --seed 0
     luxdata isolate out/digital-hub ifc:<a radiator's id>
     luxdata supports out/digital-hub ifc:<a slab's id>
 
@@ -22,6 +23,9 @@ import sys
 from pathlib import Path
 
 from . import __version__
+
+#: Entity ids of furniture added by `furnish` start with this (luxdata.furnish.PREFIX); they are not in the dataset.
+FURNITURE = "furniture/"
 
 
 def _slug(text: str) -> str:
@@ -244,7 +248,7 @@ def _render_views(args: argparse.Namespace) -> int:
         seen = render(Path(args.scene), job, output, args.blender)
         if not seen["views"]:
             raise SceneError("no place on the way has room for the camera at this height")
-        unknown = {o["entity_id"] for o in seen["objects"]} - {e["entity_id"] for e in dataset["entities"]}
+        unknown = {o["entity_id"] for o in seen["objects"] if not o["entity_id"].startswith(FURNITURE)} - {e["entity_id"] for e in dataset["entities"]}
         if unknown:
             raise SceneError(f"{len(unknown)} objects of the scene are not in the dataset: was it made from this one?")
     except (SceneError, OSError) as problem:
@@ -301,7 +305,7 @@ def _run_episodes(args: argparse.Namespace) -> int:
             raise SceneError("this storey has no rooms with an outline")
         with tempfile.TemporaryDirectory(prefix="luxdata-") as folder:
             triangles, names, owner = triangles_of(Path(args.scene), Path(folder) / "triangles.npz", not args.doors_shut, args.blender)
-        if set(names) - {e["entity_id"] for e in dataset["entities"]}:
+        if {n for n in names if not n.startswith(FURNITURE)} - {e["entity_id"] for e in dataset["entities"]}:
             raise SceneError("the scene has objects that are not in the dataset: was it made from this one?")
         floor = floor_level(triangles, rooms)
         world = World(triangles, owner, floor, robot)
@@ -333,6 +337,70 @@ def _run_episodes(args: argparse.Namespace) -> int:
     if without_place:
         print(f"  rooms with no place for the robot, never drawn: {len(without_place)} of {len(rooms)}")
     return 0
+
+
+def _furnish(args: argparse.Namespace) -> int:
+    import tempfile
+    from collections import Counter
+
+    import numpy
+
+    from .dataset import read
+    from .episodes import ROBOT, World, floor_level, rooms_of, triangles_of
+    from .furnish import KINDS, either, scatter, write
+    from .scene import SceneError
+
+    output = Path(args.output)
+    if output.suffix not in (".usd", ".usda", ".usdc") or not (0 < args.share < 0.6):
+        print("luxdata: the output must be a .usdc, .usda or .usd file, and --share between 0 and 0.6", file=sys.stderr)
+        return 2
+    dataset = read(Path(args.folder))
+    storey = _find_space(dataset, args.storey, ("storey",))
+    if storey is None:
+        print(f"luxdata: no single storey is called {args.storey!r}", file=sys.stderr)
+        return 2
+    try:
+        with tempfile.TemporaryDirectory(prefix="luxdata-") as folder:
+            # Doors both shut and open: a piece must not close a way with the leaf standing either way.
+            triangles, names, owner = triangles_of(Path(args.scene), Path(folder) / "shut.npz", False, args.blender)
+            opened, _, opened_owner = triangles_of(Path(args.scene), Path(folder) / "open.npz", True, args.blender)
+            if any(n.startswith(FURNITURE) for n in names):
+                raise SceneError("this scene has furniture already; furnish the scene export-scene wrote")
+            entities = {e["entity_id"]: e for e in dataset["entities"]}
+            if set(names) - set(entities):
+                raise SceneError("the scene has objects that are not in the dataset: was it made from this one?")
+            rooms = rooms_of(dataset, storey["space_id"])
+            floor = floor_level(triangles, rooms) if rooms else (storey.get("elevation_m") or {}).get("value")
+            if floor is None:
+                raise SceneError("this storey has neither rooms nor an elevation, so its floor is unknown")
+            robot = {**ROBOT, "radius_m": args.radius}
+            ways = [World(triangles, owner, float(floor), robot), World(opened, opened_owner, float(floor), robot)]
+            world = either(*ways)
+            classes = numpy.array([entities[n]["semantic"]["class"] for n in names])
+            pieces, summary = scatter(world, classes, args.share, args.seed, ways=ways)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            scene = write(Path(args.scene), pieces, output, Path(folder) / "pieces.npz", args.blender)
+    except (SceneError, OSError) as problem:
+        print(f"luxdata: {problem}", file=sys.stderr)
+        return 2
+    report = {
+        "generator": f"luxdata {__version__}", "dataset_id": dataset["manifest"]["dataset_id"], "storey": storey["space_id"],
+        "seed": args.seed, "floor_m": float(floor), "robot_radius_m": args.radius, **summary,
+        "by_kind": dict(Counter(p["kind"] for p in pieces)),
+        "kinds": {k: {"against_wall": v["against_wall"], "size_m": v["size"], "weight": v["weight"], "value_source": "assumed"} for k, v in KINDS.items()},
+        "rules": ["nothing in a wall or another piece", "1.0 m kept clear of doors, shut and open, and 0.6 m of stairs",
+                  "no piece cuts the robot's free floor in two or closes off a part of it", "only where the model has a floor"],
+        "pieces": [{k: p[k] for k in ("entity_id", "kind", "origin", "turn_rad", "size_m")} for p in pieces],
+        "scene": scene,
+    }
+    report_path = output.with_suffix(".report.json")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote {output}: {len(pieces)} pieces on {summary['covered_m2']} of {summary['open_floor_m2']} m² open floor "
+          f"({summary['covered_share']:.1%}, wanted {args.share:.0%})")
+    print("  " + ", ".join(f"{k} {n}" for k, n in report["by_kind"].items()))
+    print(f"report: {report_path}")
+    broken = scene["objects_missing"] or scene["objects_twice"] or scene["validation"]["problems"]
+    return 1 if broken else 0
 
 
 def _check_splits(args: argparse.Namespace) -> int:
@@ -521,6 +589,18 @@ def main(argv: list[str] | None = None) -> int:
     under.add_argument("folder")
     under.add_argument("entity", help="an entity_id")
     under.set_defaults(run=_supports)
+
+    furniture = commands.add_parser("furnish", help="a copy of a storey's scene with desks, chairs, shelves and boxes put in at random")
+    furniture.add_argument("folder")
+    furniture.add_argument("storey", help="a storey's name or space_id")
+    furniture.add_argument("scene", help="the scene export-scene wrote for this storey")
+    furniture.add_argument("-o", "--output", required=True, help="the .usdc, .usda or .usd file to write")
+    furniture.add_argument("--seed", type=int, default=0, help="draws the pieces and their places (default 0)")
+    furniture.add_argument("--share", type=float, default=0.13,
+                           help="share of the open floor to cover (default 0.13, measured in one scanned laboratory)")
+    furniture.add_argument("--radius", type=float, default=0.25, help="the robot whose ways stay open, in metres (default 0.25)")
+    furniture.add_argument("--blender", help="Blender (default: BW_BLENDER_EXE, then the PATH)")
+    furniture.set_defaults(run=_furnish)
 
     args = parser.parse_args(argv)
     return args.run(args)
