@@ -2,10 +2,11 @@
 
 Reads the IFC files of one building and writes a LUXData dataset: spaces, entities and relations, with the BIM
 identifier on every record and the source on every value. The format is the
-[dataset specification 0.1](../schema/README.md).
+[dataset specification 0.2](../schema/README.md).
 
-Version 0.1 writes what the model states. It does not yet work anything out: no door-to-room connections, no
-support relations, no pipe connectivity.
+It writes what the model states, and works out one thing the model usually does not state: the **space graph** -
+which rooms each door and stair joins, and which rooms are open to each other - so that a route from one room to
+another can be listed. Support relations and pipe connectivity are not worked out yet.
 
 ## Install
 
@@ -30,7 +31,8 @@ luxdata convert-ifc -o out\my-building --name "My building" architecture.ifc hea
 - A source is named after its file; write `ID=FILE` to choose the name.
 - `--license`, `--rights-holder` and `--origin-url` are recorded in `dataset.json` for every source. Record them:
   a dataset is a derived work of the model.
-- `--no-geometry` skips the bounding boxes. It is much faster, and `geometry` is then `null`.
+- `--no-geometry` skips the bounding boxes. It is much faster; `geometry` is then `null` and there is no space
+  graph, which needs the rooms' and doors' shapes.
 
 Bounding boxes come from IfcOpenShell's geometry engine and take most of the time (see the measurements below).
 
@@ -42,6 +44,37 @@ luxdata validate out\my-building --report out\my-building\report.json
 
 Exit code 0 means no errors. Warnings do not fail the check; they are listed in the
 [specification](../schema/README.md#checks).
+
+## Routes and plans
+
+```powershell
+luxdata route out\digital-hub 0-8 2-13
+```
+
+```
+start 0-8 (Lager2)
+  -> 0-1 (Flur - UG)   through Door ifc:3LJODRGPbDdfXHXShFL8Ua
+  -> 0-11 (Treppenhaus Ost - UG)   through Door ifc:3LJODRGPbDdfXHXShFLBtN
+  -> 2-26 (Treppenhaus Ost - OG)   through Stair ifc:3LF03GdXv2GhSTK1xTZzXh
+  -> 2-1 (Flur - OG)   through Door ifc:3LJODRGPbDdfXHXShFLASv
+  -> 2-13 (Gruppenbüro 12)   through Door ifc:1oTOc$LbLC8Ob8HP$$4q0L
+```
+
+A room is named by its name or its `space_id`. The route is the shortest by straight-line distance between the
+doors passed: a way to list the doors on the way, not a path a robot can drive. Exit code 1 means there is no way.
+
+```powershell
+luxdata plan out\digital-hub E01_OKRD -o e01.svg
+```
+
+draws one storey from the dataset: room outlines, numbered doors, and a line from each door to the rooms it joins.
+Doors joining two rooms are green, one room orange, none red; a room nothing leads to is shaded red.
+
+```powershell
+luxdata compare out\digital-hub ..\samples\digital_hub\reference\e01_doors.json
+```
+
+holds the door-to-room connections against a reference and prints precision, recall and F1 over (door, room) pairs.
 
 ## What comes out
 
@@ -67,19 +100,34 @@ converted with geometry on 2026-12-20:
 
 | | |
 |---|---|
-| Records | 14,362: 69 spaces, 4,893 entities, 9,399 relations, and the manifest |
-| Spaces | 1 site, 1 building, 3 storeys, 64 rooms. Each of the site, the building and the storeys has 3 aliases: the three services files' copies were matched to the architectural model's |
+| Records | 14,500: 69 spaces, 4,893 entities, 9,537 relations, and the manifest |
+| Spaces | 1 site, 1 building, 3 storeys, 64 rooms, every room with a footprint. Each of the site, the building and the storeys has 3 aliases: the three services files' copies were matched to the architectural model's |
 | Entities by domain | 4,115 building services, 384 architecture, 179 structure, 65 systems, 150 other |
-| Relations | 4,896 `contains`, 4,266 `member_of`, 128 `part_of`, 109 `hosted_by` |
+| Relations | 4,896 `contains`, 4,266 `member_of`, 136 `connects`, 128 `part_of`, 109 `hosted_by`, 2 `open_to` |
 | Schema errors, duplicate identifiers, missing references | 0 |
-| Warnings | 150 `unclassified` (parking bays, markings, trees and the like, modelled as `IfcBuildingElementProxy`), 8 `no_geometry`, 4 `door_proportions` |
+| Warnings | 150 `unclassified` (parking bays, markings, trees and the like, modelled as `IfcBuildingElementProxy`), 8 `no_geometry`, 6 `room_unreached`, 4 `door_proportions` |
 | Objects with a bounding box | 4,820 of 4,828 |
-| Objects filed under no storey | 0 |
-| Time | 169 s to convert, 2 s to validate, on a desktop PC |
-| Second run | The three record files were byte-identical |
+| Time | 170 s to convert, 2 s to validate, on a desktop PC |
+| Second run | The three record files were byte-identical (checked on the architectural file) |
 
-These numbers say the output is consistent with the specification. They do not say the classes are right: nobody has
-checked a sample of the objects against the building yet.
+The space graph of the same dataset:
+
+| | |
+|---|---|
+| Doors | 64: 60 join two rooms, 4 join one (the outside doors), 0 join none. Every probe landed at the first distance, 0.15 m |
+| Stairs | 5, joining the stairwell rooms of the storeys they pass |
+| Open passages | 2: the two open lounges of the upper storey, each open to the corridor over 6.8 m |
+| Rooms that can reach each other | 58 of 64 in one group |
+| Rooms nothing leads to | 6: two lifts and four service shafts. The model has no lift object and no lift door |
+| Against the reference (upper storey, 25 doors, 50 door-room pairs) | 50 of 50 correct: precision 1.0, recall 1.0, F1 1.0 |
+
+What these numbers do and do not say:
+
+- The output is consistent with the specification, and the door connections agree with one storey read by eye.
+- The reference was read from a plan drawn from the same model geometry, by the converter's developer. It checks
+  the reasoning, not the model against the building, and one storey of one building is not a measure of how the
+  method does elsewhere.
+- Nobody has checked a sample of the objects' classes against the building yet.
 
 ## Tests
 
@@ -88,8 +136,9 @@ python -m pytest -q
 ```
 
 The tests build a small building with IfcOpenShell, so they need no model file. They cover the conversion, the
-merge of two source files with different units, the validator's errors and warnings, and that the class table in
-the specification is the converter's.
+merge of two source files with different units, the validator's errors and warnings, that the class table in
+the specification is the converter's, and the space graph on shapes small enough to check by hand (doors in
+straight and turned walls, outside doors, stairs, open and partitioned edges, routes).
 
 ## Layout
 
@@ -98,5 +147,8 @@ the specification is the converter's.
 | `src/luxdata/ifc_source.py` | Reads one IFC file into records |
 | `src/luxdata/dataset.py` | Joins several sources into one dataset; writes and reads the folder |
 | `src/luxdata/vocabulary.py` | Which IFC class becomes which dataset class |
+| `src/luxdata/space_graph.py` | Room footprints, which rooms doors, stairs and open passages join, routes |
+| `src/luxdata/plan.py` | The SVG plan of a storey |
+| `src/luxdata/reference.py` | Comparison with a reference graph |
 | `src/luxdata/validate.py` | Schema and consistency checks |
 | `src/luxdata/cli.py` | The `luxdata` command |

@@ -1,0 +1,109 @@
+{
+  "sample": "digital_hub",
+  "storey": "E01_OKRD",
+  "made": "2026-12-20",
+  "how": "Read by eye from a plan of the storey drawn from the dataset's room outlines and door positions, with the converter's own connections hidden. For each door: the room on either side of where it stands.",
+  "limits": "The plan is drawn from the same model geometry the converter reads, so this checks the converter's reasoning and not the model against the building. One storey, 25 doors. Made by the converter's developer, not by an independent surveyor.",
+  "doors": {
+    "ifc:03fYK2KZb9bQXMSPptFZay": [
+      "2-1",
+      "2-20"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZbq": [
+      "2-1",
+      "2-19"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZdK": [
+      "2-1",
+      "2-2"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZdo": [
+      "2-1",
+      "2-3"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZeI": [
+      "2-1",
+      "2-18"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZf8": [
+      "2-1",
+      "2-17"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZgm": [
+      "2-1",
+      "2-4"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZhc": [
+      "2-1",
+      "2-5"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZkk": [
+      "2-1",
+      "2-17"
+    ],
+    "ifc:03fYK2KZb9bQXMSPptFZlI": [
+      "2-1",
+      "2-7"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q0L": [
+      "2-1",
+      "2-13"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q0n": [
+      "2-1",
+      "2-11"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q13": [
+      "2-1",
+      "2-12"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q2x": [
+      "2-1",
+      "2-16"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q33": [
+      "2-1",
+      "2-14"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q6s": [
+      "2-1",
+      "2-8"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q7Q": [
+      "2-1",
+      "2-9"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4q7y": [
+      "2-1",
+      "2-10"
+    ],
+    "ifc:1oTOc$LbLC8Ob8HP$$4qvE": [
+      "2-1",
+      "2-7"
+    ],
+    "ifc:279opIq2rEtREtELGBVxB4": [
+      "2-1",
+      "2-23"
+    ],
+    "ifc:279opIq2rEtREtELGBVxCY": [
+      "2-1",
+      "2-21"
+    ],
+    "ifc:279opIq2rEtREtELGBVxDe": [
+      "2-1",
+      "2-22"
+    ],
+    "ifc:279opIq2rEtREtELGBVxqA": [
+      "2-1",
+      "2-24"
+    ],
+    "ifc:3LJODRGPbDdfXHXShFLAS$": [
+      "2-1",
+      "2-25"
+    ],
+    "ifc:3LJODRGPbDdfXHXShFLASv": [
+      "2-1",
+      "2-26"
+    ]
+  }
+}

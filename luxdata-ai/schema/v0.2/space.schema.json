@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/space.schema.json",
+  "title": "LUXData space (one line of spaces.jsonl)",
+  "type": "object",
+  "required": [
+    "space_id",
+    "kind",
+    "name",
+    "parent",
+    "source",
+    "geometry"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "space_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "kind": {
+      "enum": [
+        "site",
+        "building",
+        "storey",
+        "room"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "long_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parent": {
+      "description": "The space this one is part of; null only for the top of the tree.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/source_ref"
+    },
+    "aliases": {
+      "description": "The same space in other source models, for example the storey of the same elevation in the MEP file.",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/source_ref"
+      }
+    },
+    "elevation_m": {
+      "description": "Storeys only: the storey's elevation in the map frame.",
+      "$ref": "common.schema.json#/$defs/sourced_number"
+    },
+    "geometry": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/box"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "area_m2": {
+      "$ref": "common.schema.json#/$defs/sourced_number"
+    },
+    "height_m": {
+      "$ref": "common.schema.json#/$defs/sourced_number"
+    },
+    "is_external": {
+      "$ref": "common.schema.json#/$defs/sourced_value"
+    },
+    "footprint": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/footprint"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

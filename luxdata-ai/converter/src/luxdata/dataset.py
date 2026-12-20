@@ -110,6 +110,14 @@ def merge(sources: list[SourceModel], dataset_id: str, name: str, created_at: st
         "files": dict(FILES),
         "counts": {"spaces": len(space_list), "entities": len(entity_list), "relations": len(relation_list)},
     }
+    if any(source.has_space_graph for source in sources):
+        from . import space_graph
+
+        manifest["space_graph"] = {
+            "method": space_graph.METHOD,
+            "probe_distances_m": list(space_graph.PROBE_DISTANCES_M),
+            "probe_height_m": space_graph.PROBE_HEIGHT_M,
+        }
     if notes:
         manifest["notes"] = notes
     return {"manifest": manifest, "spaces": space_list, "entities": entity_list, "relations": relation_list}

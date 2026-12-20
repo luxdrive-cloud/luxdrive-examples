@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.1/entity.schema.json",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/entity.schema.json",
   "title": "LUXData entity (one line of entities.jsonl)",
   "type": "object",
   "required": ["entity_id", "name", "source", "semantic", "storey", "geometry"],
@@ -48,7 +48,7 @@
       }
     },
     "properties": {
-      "description": "Named facts with their source. v0.1 names: is_external, load_bearing, fire_rating.",
+      "description": "Named facts with their source. Names in this version: is_external, load_bearing, fire_rating.",
       "type": "object",
       "additionalProperties": { "$ref": "common.schema.json#/$defs/sourced_value" }
     }

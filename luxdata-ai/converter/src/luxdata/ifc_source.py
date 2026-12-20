@@ -20,12 +20,13 @@ from pathlib import Path
 
 import ifcopenshell
 import ifcopenshell.geom
+import numpy
 import ifcopenshell.util.element as element_util
 import ifcopenshell.util.placement as placement_util
 import ifcopenshell.util.system as system_util
 import ifcopenshell.util.unit as unit_util
 
-from . import model
+from . import model, space_graph
 from .vocabulary import IFC_SKIPPED, classify_ifc
 
 SPACE_KINDS = {"IfcSite": "site", "IfcBuilding": "building", "IfcBuildingStorey": "storey", "IfcSpace": "room"}
@@ -44,6 +45,8 @@ class SourceModel:
     relations: list[dict] = field(default_factory=list)
     georeference: dict | None = None
     notes: list[str] = field(default_factory=list)
+    #: Door-to-room connections were worked out for this source (it has rooms and geometry was read).
+    has_space_graph: bool = False
 
 
 def ifc_id(entity) -> str:
@@ -90,7 +93,7 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
 
     spatial = [e for name in SPACE_KINDS for e in ifc.by_type(name, include_subtypes=False)]
     elements = [e for e in ifc.by_type("IfcElement") if not any(e.is_a(skip) for skip in IFC_SKIPPED)]
-    boxes = _bounding_boxes(ifc, [*elements, *ifc.by_type("IfcSpace")]) if with_geometry else {}
+    boxes, meshes = _shapes(ifc, [*elements, *ifc.by_type("IfcSpace")]) if with_geometry else ({}, {})
     if with_geometry:
         missing = sum(1 for e in elements if e.id() not in boxes)
         if missing:
@@ -102,6 +105,8 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
         if found:
             return model.box(position, found[0], found[1])
         return None
+
+    footprints: list[space_graph.Footprint] = []
 
     # ---- spaces -------------------------------------------------------------------------
     for entity in spatial:
@@ -116,6 +121,19 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
             "source": ref(entity),
             "geometry": geometry(entity) if kind == "room" else None,
         }
+        if kind == "room" and with_geometry:
+            mesh = meshes.get(entity.id())
+            footprint = space_graph.footprint_of(record["space_id"], *mesh) if mesh else None
+            if footprint is not None and footprint.loops:
+                footprints.append(footprint)
+                record["footprint"] = {
+                    "frame_id": model.FRAME,
+                    "z_m": model.round_m(footprint.z_min),
+                    "loops_m": [[[model.round_m(x), model.round_m(y)] for x, y in loop] for loop in footprint.loops],
+                    "value_source": "design",
+                }
+            else:
+                record["footprint"] = None
         if kind == "storey":
             elevation = entity.Elevation
             record["elevation_m"] = model.sourced(
@@ -209,6 +227,32 @@ def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dic
             if member_id in kept:
                 result.relations.append(model.relation("member_of", member_id, system_id, "IfcRelAssignsToGroup"))
 
+    # ---- which rooms the doors and stairs join -------------------------------------------
+    if footprints:
+        doors = {ifc_id(e): meshes[e.id()][0] for e in elements if e.is_a("IfcDoor") and e.id() in meshes}
+        door_relations, joined = space_graph.connect_doors(doors, footprints)
+        vertical = {}
+        for entity in elements:
+            if not any(entity.is_a(name) for name in space_graph.VERTICAL_CLASSES):
+                continue
+            # A stair is usually an assembly with no body of its own: its flights and landings have it.
+            parts = [entity, *element_util.get_decomposition(entity)]
+            verts = [meshes[p.id()][0] for p in parts if p.id() in meshes]
+            if verts:
+                vertical[ifc_id(entity)] = numpy.vstack(verts)
+        result.relations.extend(door_relations)
+        result.relations.extend(space_graph.connect_vertical(vertical, footprints))
+        blockers = [
+            (record["geometry"]["bbox_min_m"], record["geometry"]["bbox_max_m"])
+            for record in result.entities
+            if record["geometry"] and record["semantic"]["class"] in space_graph.BLOCKING_CLASSES
+        ]
+        result.relations.extend(space_graph.open_passages(footprints, blockers))
+        result.has_space_graph = True
+        unjoined = sum(1 for count in joined.values() if count == 0)
+        if unjoined:
+            result.notes.append(f"{source_id}: {unjoined} of {len(joined)} doors could not be placed at the edge of any room")
+
     result.georeference = _georeference(ifc, to_m)
     return result
 
@@ -274,26 +318,42 @@ def _position(entity, to_m: float):
     return [float(matrix[i][3]) * to_m for i in range(3)]
 
 
-def _bounding_boxes(ifc, products) -> dict[int, tuple[list[float], list[float]]]:
-    """World-space boxes in metres, by STEP id, for the products that have a body."""
+def _shapes(ifc, products) -> tuple[dict[int, tuple[list[float], list[float]]], dict[int, tuple]]:
+    """World-space boxes in metres by STEP id, for the products that have a body.
+
+    The meshes (vertices and triangles) are kept as well for the classes the space graph
+    reads: rooms, doors, and stairs with their parts. Keeping every mesh would hold the
+    whole building in memory for nothing.
+    """
     wanted = [p for p in products if getattr(p, "Representation", None) is not None]
     if not wanted:
-        return {}
+        return {}, {}
+    keep_mesh = {
+        p.id() for p in wanted
+        if p.is_a("IfcSpace") or p.is_a("IfcDoor") or p.is_a("IfcStairFlight") or p.is_a("IfcSlab")
+        or p.is_a("IfcRampFlight") or any(p.is_a(name) for name in space_graph.VERTICAL_CLASSES)
+    }
+    meshes: dict[int, tuple] = {}
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
     boxes: dict[int, tuple[list[float], list[float]]] = {}
     iterator = ifcopenshell.geom.iterator(settings, ifc, max(1, multiprocessing.cpu_count() - 1), include=wanted)
     if not iterator.initialize():
-        return {}
+        return {}, {}
     while True:
         shape = iterator.get()
         verts = shape.geometry.verts
         if verts:
             xs, ys, zs = verts[0::3], verts[1::3], verts[2::3]
             boxes[shape.id] = ([min(xs), min(ys), min(zs)], [max(xs), max(ys), max(zs)])
+            if shape.id in keep_mesh:
+                meshes[shape.id] = (
+                    numpy.array(verts, dtype=float).reshape(-1, 3),
+                    numpy.array(shape.geometry.faces, dtype=int).reshape(-1, 3),
+                )
         if not iterator.next():
             break
-    return boxes
+    return boxes, meshes
 
 
 def _georeference(ifc, to_m: float) -> dict | None:

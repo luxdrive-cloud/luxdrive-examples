@@ -22,8 +22,8 @@ MAX_LISTED = 50
 
 
 def schema_dir() -> Path:
-    """schema/v0.1 of this checkout: the specification is the single copy, beside the converter."""
-    folder = Path(__file__).resolve().parents[3] / "schema" / "v0.1"
+    """schema/v0.2 of this checkout: the specification is the single copy, beside the converter."""
+    folder = Path(__file__).resolve().parents[3] / "schema" / "v0.2"
     if not folder.is_dir():
         raise FileNotFoundError(f"the schemas are not at {folder}; run luxdata from a checkout of luxdata-ai")
     return folder
@@ -88,7 +88,7 @@ def summarise(dataset: dict) -> dict:
     spaces, entities, relations = dataset.get("spaces", []), dataset.get("entities", []), dataset.get("relations", [])
     with_box = sum(1 for e in entities if e.get("geometry"))
     physical = sum(1 for e in entities if e.get("semantic", {}).get("domain") != "system")
-    return {
+    result = {
         "spaces_by_kind": dict(Counter(s.get("kind") for s in spaces)),
         "entities_by_domain": dict(Counter(e.get("semantic", {}).get("domain") for e in entities)),
         "entities_by_class": dict(Counter(e.get("semantic", {}).get("class") for e in entities).most_common()),
@@ -98,6 +98,35 @@ def summarise(dataset: dict) -> dict:
         "objects_without_storey": sum(
             1 for e in entities if e.get("storey") is None and e.get("semantic", {}).get("domain") != "system"
         ),
+    }
+    if dataset.get("manifest", {}).get("space_graph"):
+        result["space_graph"] = _graph_summary(dataset)
+    return result
+
+
+def _graph_summary(dataset: dict) -> dict:
+    from . import space_graph
+
+    entities = {e.get("entity_id"): e for e in dataset.get("entities", [])}
+    joins: Counter = Counter()
+    for record in dataset.get("relations", []):
+        if record.get("type") == "connects":
+            joins[record.get("source")] += 1
+    doors = [e for e in entities.values() if e.get("semantic", {}).get("class") == "Door"]
+    graph = space_graph.graph_of(dataset)
+    groups = space_graph.components(graph)
+    return {
+        "doors_joining_two_rooms": sum(1 for d in doors if joins[d["entity_id"]] >= 2),
+        "doors_joining_one_room": sum(1 for d in doors if joins[d["entity_id"]] == 1),
+        "doors_joining_no_room": sum(1 for d in doors if joins[d["entity_id"]] == 0),
+        "vertical_connectors": sum(
+            1 for identifier in joins if entities.get(identifier, {}).get("semantic", {}).get("class") != "Door"
+        ),
+        "open_passages": sum(1 for r in dataset.get("relations", []) if r.get("type") == "open_to"),
+        "rooms": len(graph),
+        "rooms_in_largest_group": len(groups[0]) if groups else 0,
+        "rooms_reached_by_nothing": sum(1 for group in groups if len(group) == 1 and not graph[group[0]]),
+        "groups": len(groups),
     }
 
 
@@ -192,6 +221,29 @@ def validate(dataset: dict, validators: dict[str, Draft202012Validator] | None =
     for record in spaces:
         if record.get("kind") == "room" and (record.get("area_m2") or {}).get("value") is None:
             report.warn("no_area", f"spaces:{record.get('space_id')}", "the source gives no floor area")
+
+    # ---- the space graph ------------------------------------------------------------------
+    rooms = {s.get("space_id") for s in spaces if s.get("kind") == "room"}
+    for index, record in enumerate(relations):
+        kind = record.get("type")
+        if kind == "connects" and record.get("target") in known and record.get("target") not in rooms:
+            report.error("graph", f"relations[{index}]", "connects must point at a room")
+        if kind == "open_to" and not {record.get("source"), record.get("target")} <= rooms and \
+                {record.get("source"), record.get("target")} <= known:
+            report.error("graph", f"relations[{index}]", "open_to must join two rooms")
+        if kind in ("connects", "open_to") and record.get("value_source") == "design":
+            report.warn("graph_source", f"relations[{index}]", "a worked-out relation should not say 'design'")
+    if manifest.get("space_graph"):
+        from . import space_graph
+
+        joined = Counter(r.get("source") for r in relations if r.get("type") == "connects")
+        for record in entities:
+            if record.get("semantic", {}).get("class") == "Door" and joined[record.get("entity_id")] == 0:
+                report.warn("door_joins_no_room", f"entities:{record.get('entity_id')}", "stands at the edge of no room")
+        graph = space_graph.graph_of(dataset)
+        for room, neighbours in graph.items():
+            if not neighbours:
+                report.warn("room_unreached", f"spaces:{room}", "no door, stair or open passage leads to this room")
     return report
 
 

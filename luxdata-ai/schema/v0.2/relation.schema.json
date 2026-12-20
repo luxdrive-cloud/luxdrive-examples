@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/relation.schema.json",
+  "title": "LUXData relation (one line of relations.jsonl)",
+  "type": "object",
+  "required": [
+    "type",
+    "source",
+    "target",
+    "value_source"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "description": "Read as: source <type> target. 'connects': the source (a door, a stair, a lift) gives passage into the target room. 'open_to': the two rooms are not walled off from each other; written once per pair.",
+      "enum": [
+        "contains",
+        "part_of",
+        "hosted_by",
+        "member_of",
+        "connects",
+        "open_to"
+      ]
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "target": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "value_source": {
+      "$ref": "common.schema.json#/$defs/value_source"
+    },
+    "basis": {
+      "description": "The source relation, for example IfcRelAggregates.",
+      "type": "string"
+    },
+    "detail": {
+      "description": "How an inferred relation was found, in numbers a reader can check.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string",
+          "boolean"
+        ]
+      }
+    }
+  }
+}

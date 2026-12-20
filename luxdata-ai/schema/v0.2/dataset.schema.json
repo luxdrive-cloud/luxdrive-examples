@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.2/dataset.schema.json",
+  "title": "LUXData dataset manifest (dataset.json)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "name",
+    "created_at",
+    "generator",
+    "state",
+    "units",
+    "frames",
+    "sources",
+    "files",
+    "counts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0"
+    },
+    "dataset_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_\\-]*$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "generator": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "state": {
+      "description": "Which state of the building the records describe. This version writes as_designed only.",
+      "enum": [
+        "as_designed",
+        "as_built",
+        "as_observed",
+        "predicted"
+      ]
+    },
+    "units": {
+      "type": "object",
+      "required": [
+        "length",
+        "angle",
+        "mass",
+        "time"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "length": {
+          "const": "m"
+        },
+        "angle": {
+          "const": "rad"
+        },
+        "mass": {
+          "const": "kg"
+        },
+        "time": {
+          "const": "s"
+        }
+      }
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "frame_id",
+          "parent",
+          "handedness",
+          "up_axis",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "frame_id": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handedness": {
+            "const": "right"
+          },
+          "up_axis": {
+            "const": "z"
+          },
+          "description": {
+            "type": "string"
+          },
+          "georeference": {
+            "description": "Where the frame's origin is on the earth, as far as the source says.",
+            "type": "object",
+            "required": [
+              "latitude_deg",
+              "longitude_deg",
+              "elevation_m",
+              "true_north_deg",
+              "value_source"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "latitude_deg": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "longitude_deg": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "elevation_m": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "true_north_deg": {
+                "description": "Angle from the frame's +Y to true north, counter-clockwise.",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "value_source": {
+                "$ref": "common.schema.json#/$defs/value_source"
+              },
+              "basis": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "source_id",
+          "type",
+          "file",
+          "sha256",
+          "length_unit_to_m"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_\\-]*$"
+          },
+          "type": {
+            "enum": [
+              "IFC",
+              "RVT"
+            ]
+          },
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "application": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "length_unit_to_m": {
+            "description": "The factor the source's lengths were multiplied by.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rights_holder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origin_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "required": [
+        "spaces",
+        "entities",
+        "relations"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "spaces": {
+          "type": "string"
+        },
+        "entities": {
+          "type": "string"
+        },
+        "relations": {
+          "type": "string"
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "spaces",
+        "entities",
+        "relations"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "spaces": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entities": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "relations": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "space_graph": {
+      "description": "Present when door-to-room connections were inferred: how, and with which settings.",
+      "type": "object",
+      "required": [
+        "method",
+        "probe_distances_m"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "probe_distances_m": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "probe_height_m": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

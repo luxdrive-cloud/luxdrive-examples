@@ -21,7 +21,9 @@ What to expect from it:
 
 - The architectural model is in metres, the three services models in millimetres.
 - 3 storeys, 64 rooms, 64 doors. It has no `IfcRelSpaceBoundary`, so which rooms a door joins is not stated in the
-  model.
+  model; the converter works it out.
+- Two open lounges on the upper storey have no door: they are open to the corridor. Six rooms are lift and service
+  shafts that nothing leads to.
 - A few doors have their overall width and height the other way round; the validator reports them.
 
 ```powershell
@@ -32,6 +34,14 @@ luxdata convert-ifc -o ..\out\digital-hub --name "Digital Hub" --license MIT `
     digital_hub\arc.ifc digital_hub\heating.ifc digital_hub\plumbing.ifc digital_hub\ventilation.ifc
 luxdata validate ..\out\digital-hub
 ```
+
+### Reference
+
+[`digital_hub/reference/e01_doors.json`](digital_hub/reference/e01_doors.json) lists, for the 25 doors of the upper
+storey (`E01_OKRD`), the two rooms each one joins. It was read by eye from a plan of the storey drawn from the room
+outlines and door positions, with the converter's own connections hidden. Mind its limits, which the file states
+too: the plan comes from the same model geometry the converter reads, so the reference checks the converter's
+reasoning and not the model against the building; it covers one storey; and the converter's developer made it.
 
 A dataset made from a sample is a derived work of that model: keep the license and the rights holder with it. The
 converter writes both into `dataset.json` when you pass them as above.

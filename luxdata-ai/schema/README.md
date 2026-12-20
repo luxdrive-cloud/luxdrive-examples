@@ -1,12 +1,13 @@
-# LUXData dataset specification 0.1
+# LUXData dataset specification 0.2
 
 A LUXData dataset describes one building as records a program can use: where the spaces are, what objects there
 are, what each one is, and how they relate. Every record keeps the identifier of the BIM object it came from, and
 every value says where it comes from.
 
-This is version 0.1: the **as-designed** state, read from the model, with the relations the model states itself.
-Relations that have to be worked out (which rooms a door joins, what a beam rests on, what closing a valve isolates)
-come in later versions and will be marked as inferred. The JSON Schemas are in [`v0.1/`](v0.1).
+This is version 0.2: the **as-designed** state, read from the model, with the relations the model states itself
+and the **space graph** - which rooms each door, stair and open passage joins - worked out from geometry and marked
+as inferred. What a beam rests on and what closing a valve isolates come in later versions. The JSON Schemas are in
+[`v0.2/`](v0.2); what changed since 0.1 is at the [end](#changes).
 
 ## Files
 
@@ -14,14 +15,14 @@ A dataset is a folder:
 
 | File | Holds | Schema |
 |---|---|---|
-| `dataset.json` | The manifest: version, sources, units, coordinate frame, counts | [`dataset.schema.json`](v0.1/dataset.schema.json) |
-| `spaces.jsonl` | Site, buildings, storeys and rooms, one per line | [`space.schema.json`](v0.1/space.schema.json) |
-| `entities.jsonl` | Objects and systems, one per line | [`entity.schema.json`](v0.1/entity.schema.json) |
-| `relations.jsonl` | Relations between them, one per line | [`relation.schema.json`](v0.1/relation.schema.json) |
+| `dataset.json` | The manifest: version, sources, units, coordinate frame, counts | [`dataset.schema.json`](v0.2/dataset.schema.json) |
+| `spaces.jsonl` | Site, buildings, storeys and rooms, one per line | [`space.schema.json`](v0.2/space.schema.json) |
+| `entities.jsonl` | Objects and systems, one per line | [`entity.schema.json`](v0.2/entity.schema.json) |
+| `relations.jsonl` | Relations between them, one per line | [`relation.schema.json`](v0.2/relation.schema.json) |
 
 The record files are JSON Lines (UTF-8, one JSON object per line), sorted by identifier, so that a large building
 can be read a line at a time and two runs on the same input give the same files.
-[`common.schema.json`](v0.1/common.schema.json) holds the definitions the others share.
+[`common.schema.json`](v0.2/common.schema.json) holds the definitions the others share.
 
 ## Rules
 
@@ -32,7 +33,7 @@ An identifier is a source prefix and the source's own stable key:
 | Prefix | Key | Example |
 |---|---|---|
 | `ifc:` | IFC `GlobalId` | `ifc:03fYK2KZb9bQXMSPptFYJv` |
-| `rvt:` | Revit `UniqueId` | reserved; no Revit reader in 0.1 |
+| `rvt:` | Revit `UniqueId` | reserved; no Revit reader yet |
 | `ds:` | a name the dataset defines itself | reserved |
 
 The identifier is not invented and not renumbered: exporting the same model again gives the same identifiers, and
@@ -47,7 +48,7 @@ entities together.
 - All coordinates are in the frame `map`: the project coordinate system of the primary source, right-handed,
   Z up. Where the source places the project on the earth, `dataset.json` records it as the frame's
   `georeference` (latitude, longitude, elevation, true north).
-- A dataset from several source files assumes they share one coordinate system. Version 0.1 does not check it.
+- A dataset from several source files assumes they share one coordinate system. This version does not check it.
 
 ### Where a value comes from
 
@@ -71,13 +72,19 @@ A value that can be wrong carries its source:
 Two rules, both enforced by the schema: a value of `null` has `value_source` `unknown`, and a value that is not
 `null` never has. `null` means "not known". A room whose `is_external` is `null` has not been said to be indoors.
 
-Version 0.1 writes `design` and `unknown` only.
+This version writes `design`, `inferred` and `unknown`.
 
 ### Spaces
 
 `kind` is `site`, `building`, `storey` or `room`. `parent` is the space a space is part of. A storey has its
 `elevation_m`; a room has its box (`geometry`), `area_m2`, `height_m` and `is_external` as far as the model gives
 them.
+
+A room also has its `footprint`: the outline of its floor as closed loops of `[x, y]` points in `map`, with the
+floor's height `z_m`. It is the downward-facing side of the room's volume in the model, with the points on straight
+runs removed. A room with a column or a core in it has more than one loop; outer boundaries and holes are not told
+apart in this version. `footprint` is `null` when the room has no volume to read, and absent when geometry was not
+read at all.
 
 When a building comes as several files, the first one given is the primary source and its site, building and
 storeys are the dataset's. The other files' copies are matched to them - storeys by elevation, within 0.05 m - and
@@ -93,7 +100,7 @@ An entity is an object of the building, or a system. It has:
   beside them.
 - `storey`: the storey the model files the object under.
 - `geometry`: the placement origin and an axis-aligned box in `map`, or `null` when no geometry could be read.
-- `dimensions`, `materials`, `properties` where the model has them. `properties` in 0.1 are `is_external`,
+- `dimensions`, `materials`, `properties` where the model has them. `properties` in this version are `is_external`,
   `load_bearing` and `fire_rating`, read from the `Pset_…Common` property sets.
 
 Openings, distribution ports, annotations and grids are not entities.
@@ -165,8 +172,33 @@ Read as: `source` `type` `target`.
 | `part_of` | An entity is a part of another entity | `IfcRelAggregates` |
 | `hosted_by` | A door or window sits in an opening of the target | `IfcRelFillsElement`, `IfcRelVoidsElement` |
 | `member_of` | An entity belongs to a system | `IfcRelAssignsToGroup` |
+| `connects` | A door, stair, ramp or lift gives passage into a room | worked out: the space graph |
+| `open_to` | Two rooms are not walled off from each other; written once per pair | worked out: the space graph |
 
-Every relation carries `value_source` and `basis`. Each (type, source, target) appears once.
+Every relation carries `value_source` and `basis`. Each (type, source, target) appears once. A worked-out relation
+has `value_source` `inferred` and a `detail` with the numbers behind it.
+
+### The space graph
+
+The rooms are the nodes. Two rooms are neighbours when one connector `connects` both, or when they are `open_to`
+each other. Many models do not say which rooms a door joins (IFC has `IfcRelSpaceBoundary` for it, and exports often
+leave it out), so it is worked out:
+
+- **Doors.** The door's plane is the long horizontal direction of its own shape. A point is taken at standing
+  height (1.0 m) a short way out from each face - 0.15 m, then 0.3, 0.5 and 0.8 m until it lands in a room's
+  footprint. `detail` records the side (`a` or `b`) and the distance used (`probe_m`). A door with a room on one
+  side only leads outside, or into a space the model has no room for.
+- **Stairs, ramps and lifts** connect every room their own footprint lies in, on each storey they pass. One stair
+  between three storeys therefore joins three stairwell rooms.
+- **Open passages.** Two rooms on one storey are `open_to` each other where their outlines run along each other
+  within 0.05 m for at least 0.8 m with no wall, window, door, plate, member, railing, column or unclassified
+  object standing there, checked at 0.3, 1.0 and 1.7 m above the floor. `detail.clear_width_m` is the longest clear
+  run. An open-plan area next to a corridor is found this way; two rooms with a wall between them are not, because
+  a wall's thickness keeps their outlines apart.
+
+`dataset.json` records the method and these distances under `space_graph`. The graph says where passage is
+geometrically possible in the design. It does not say a door is unlocked, opens, or is wide enough for a given
+robot: a door's `dimensions` are the overall size in the model, not a clear width.
 
 ## Checks
 
@@ -180,6 +212,7 @@ Every relation carries `value_source` and `basis`. Each (type, source, target) a
 | `duplicate_relation` | The same relation written twice |
 | `count` | The manifest's counts differ from the files |
 | `geometry` | A box whose minimum is above its maximum |
+| `graph` | A `connects` that does not point at a room, or an `open_to` that does not join two rooms |
 
 | Warning | Meaning |
 |---|---|
@@ -189,12 +222,24 @@ Every relation carries `value_source` and `basis`. Each (type, source, target) a
 | `door_proportions` | A door wider than it is high; the source may have the two swapped |
 | `no_area` | A room without a floor area |
 | `no_parent` | A storey or room with no parent |
+| `door_joins_no_room` | A door that stands at the edge of no room |
+| `room_unreached` | A room no door, stair or open passage leads to (a shaft, or a lift with no modelled door) |
+| `graph_source` | A worked-out relation that says `design` |
 
 A dataset with no errors is consistent with this specification. It is not thereby correct: the checks cannot tell
 whether the model matches the building.
 
-## Not in 0.1
+## Not in 0.2
 
-Door-to-room connections and routes (the space graph), structural support relations, pipe and duct connectivity,
-physical properties (mass, friction, joints), affordances, observed state, and the as-built, as-observed and
-predicted states.
+Structural support relations, pipe and duct connectivity, clear widths and thresholds, physical properties (mass,
+friction, joints), affordances, observed state (open, locked), and the as-built, as-observed and predicted states.
+
+## Changes
+
+**0.2** (2026-12-20)
+- Relations `connects` and `open_to`, with `detail`; the space graph.
+- `footprint` on rooms.
+- `space_graph` in `dataset.json`.
+- Errors `graph`; warnings `door_joins_no_room`, `room_unreached`, `graph_source`.
+
+**0.1** (2026-12-20): spaces, entities and the model's own relations.
