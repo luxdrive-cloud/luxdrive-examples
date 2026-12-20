@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Revit 2027 runs on .NET 10 (see RevitAPI.runtimeconfig.json: "tfm": "net10.0").
+    This is why the Revit 2026 build of revit_mcp_plugin cannot be reused: 2026 is
+    .NET 8, a different major runtime.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>BimTwin.RevitBridge</AssemblyName>
+    <RootNamespace>BimTwin.RevitBridge</RootNamespace>
+    <!--
+      WinForms was deliberately OFF until the export dialog arrived, for two
+      reasons: the add-in drew no UI of its own beyond Revit's TaskDialog, and
+      pulling in WinForms makes System.Windows.Forms.TaskDialog and .View
+      collide with Autodesk.Revit.UI.TaskDialog and Autodesk.Revit.DB.View.
+
+      The first reason is gone - there is now a real dialog, because driving the
+      export from PowerShell is not something a Revit user should have to do.
+      The second is still true and is handled rather than wished away: files
+      under UI/ must NOT import Autodesk.Revit.DB, and take plain data from the
+      Revit side instead. That boundary is load-bearing for another reason too -
+      a dialog that cannot see Revit types cannot accidentally touch the Revit
+      API off the UI thread.
+
+      WPF would dodge the collision, but WinForms is what was asked for and the
+      aliasing cost is one rule in one folder.
+    -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!--
+      ...and the mechanism that enforces it. UseWindowsForms would otherwise add
+      System.Windows.Forms as a project-wide IMPLICIT global using, which makes
+      TaskDialog and View ambiguous in every existing file (measured: 3 and 1
+      sites). Removing just that one implicit using means WinForms is visible
+      only where a file asks for it by name - so UI/ opts in, and the Revit
+      command files are untouched and cannot regress.
+    -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- Revit loads the add-in; nothing here should drag the framework along. -->
+    <SelfContained>false</SelfContained>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!--
+      Referencing Revit's assemblies drags in its whole private dependency set,
+      which reports dozens of MSB3277 version conflicts on every build. They are
+      harmless (we copy none of it; Private=false) but they bury real errors in
+      scroll-back. Demoted to messages so a genuine failure stays visible.
+    -->
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <!--
+    Override on the command line: dotnet build -p:RevitDir="C:\...\Revit 2027"
+
+    Pass the path WITHOUT a trailing backslash. A trailing backslash before the
+    closing quote escapes the quote, and the property then swallows whatever
+    argument follows it on the command line. The separator is appended here
+    instead, so either form works.
+  -->
+  <PropertyGroup>
+    <RevitDir Condition="'$(RevitDir)' == ''">D:\Program Files\Autodesk\Revit 2027</RevitDir>
+    <RevitPath>$([MSBuild]::EnsureTrailingSlash('$(RevitDir)'))</RevitPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="RevitAPI">
+      <HintPath>$(RevitPath)RevitAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="RevitAPIUI">
+      <HintPath>$(RevitPath)RevitAPIUI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="VerifyRevitDir" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(RevitPath)RevitAPI.dll')"
+           Text="RevitAPI.dll not found under '$(RevitPath)'. Pass -p:RevitDir=&quot;&lt;path to Revit 2027&gt;&quot; with NO trailing backslash." />
+  </Target>
+
+</Project>

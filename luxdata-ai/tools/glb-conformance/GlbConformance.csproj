@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Exercises the add-in's GLB code without Revit.
+
+    The sources under revit-bridge/Glb/ reference no Revit types on purpose, so
+    they compile into a plain console app. That is what makes the riskiest part
+    of the add-in - rewriting a 29 MB binary somebody waited 20 minutes for -
+    testable on any machine, with no Revit licence and no add-in install.
+
+    It lives here rather than under revit-bridge/ because that project globs
+    **/*.cs: a second Program.cs inside it would break the add-in build.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GlbConformance</AssemblyName>
+    <RootNamespace>GlbConformance</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../revit-bridge/Glb/*.cs" />
+    <Compile Include="../../revit-bridge/Worker/*.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+
+</Project>

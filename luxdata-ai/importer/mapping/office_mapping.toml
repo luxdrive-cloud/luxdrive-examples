@@ -1,0 +1,388 @@
+# ---------------------------------------------------------------------------
+# Revit -> 오피스 빌딩 운영 의미 매핑
+#
+# 원본 모델: 0_サンプル設備.rvt — VRF(EHP 빌딩멀티) 공조를 쓰는 사무소 건물.
+#
+# 이 파일의 이전 판(fab_mapping.toml)은 같은 모델을 반도체 FAB의 **대리**로
+# 읽었습니다. 주택용 냉수를 초순수(UPW)로, 순환수를 공정 냉각수(PCW)로, VRF
+# 실외기를 "냉동기 대리"로 불렀고, 자산 4,424개 중 4,148개(94%)에 surrogate
+# 플래그가 붙어 있었습니다.
+#
+# 이 판은 그 가정을 걷어냅니다. 아래 `revit_classification` 값은 전부 **설계자가
+# Revit에 직접 선언한 문자열**이며, 자산 수는 mep_all_v5.json 실측입니다. 추정이
+# 아니라 인용이므로 `rationale`은 동형성 논증이 아니라 무엇이 얼마나 있는지를
+# 적습니다.
+#
+# 다른 건물이 들어오면 이 파일만 교체하면 됩니다 — 코드에는 건물 유형 지식이
+# 없습니다(단 하나의 예외는 mapping.py의 SYSTEM_PRIORITY).
+# ---------------------------------------------------------------------------
+
+[meta]
+version = "0.2.0"
+source_model = "0_サンプル設備.rvt"
+source_kind = "office building, VRF HVAC"
+note = "Revit이 선언한 계통 분류를 그대로 사용합니다. 대리 매핑 아님."
+
+# ---------------------------------------------------------------------------
+# 1. 계통 매핑 — Revit systemClassification → 운영 계통
+#    매칭은 정확히 일치. Revit은 한 요소가 여러 계통에 속하면 쉼표로 잇습니다.
+# ---------------------------------------------------------------------------
+
+[[system]]
+revit_classification = "공급 공기"
+code = "SA"
+label = "급기"
+medium = "SA"
+discipline = "mechanical"
+rationale = "실측 1,132개로 최대 계통. VRF 실내기와 전열교환기가 급기를 만들고 천장 취출구로 나갑니다. 외조기(AHU/MAU)는 이 모델에 없습니다."
+
+[[system]]
+revit_classification = "순환 공기"
+code = "RA"
+label = "환기"
+medium = "RA"
+discipline = "mechanical"
+rationale = "실측 70개. 실내기로 돌아가는 환기 경로."
+
+[[system]]
+revit_classification = "배기"
+code = "EA"
+label = "배기"
+medium = "EA"
+discipline = "mechanical"
+rationale = "실측 499개. 화장실·탕비실 국소배기와 전열교환기 배기측."
+
+[[system]]
+revit_classification = "순환수 공급"
+code = "HYD"
+label = "냉온수"
+medium = "HYD"
+discipline = "mechanical"
+rationale = "실측 742개. VRF 냉매/수 배관 폐회로. 공급·환수가 쌍으로 도는 구조이며 방향 선언이 거의 없습니다(실측 4.2%)."
+
+[[system]]
+revit_classification = "주택용 냉수"
+code = "DCW"
+label = "급수"
+medium = "DCW"
+discipline = "piping"
+rationale = "실측 364개. 생활용수 급수 계통 — 이전 판이 '초순수 분배'로 부르던 것입니다."
+
+[[system]]
+revit_classification = "위생"
+code = "SAN"
+label = "오배수"
+medium = "DRAIN"
+discipline = "piping"
+rationale = "실측 974개. 중력 배수이므로 공급원이 없습니다. 의미 있는 질의는 역방향(무엇이 이 배수받이로 흘러드는가)입니다."
+
+[[system]]
+revit_classification = "통기"
+code = "VENT"
+label = "통기"
+medium = "VENT"
+discipline = "piping"
+rationale = "실측 126개. 배수 트랩 봉수를 지키는 통기관. 이전 판은 오배수와 한 코드로 접어 범례에서 사라졌습니다 — 별도 코드로 분리합니다."
+
+[[system]]
+revit_classification = "습식 화재 방지"
+code = "FP"
+label = "소방"
+medium = "FP"
+discipline = "piping"
+rationale = "실측 71개. 옥내소화전 습식 배관."
+
+[[system]]
+revit_classification = "전력"
+code = "PWR"
+label = "전력"
+medium = "PWR"
+discipline = "electrical"
+rationale = "실측 전력 시스템 1개, 전기회로 1개 — 위상이 사실상 없습니다. 분전반 11대가 전부 결선 없음이며, 급전 관계는 BIM에 들어 있지 않습니다. docs/PHASE0-FINDINGS.md §3.2."
+
+[[system]]
+revit_classification = "케이블 트레이 전선관"
+code = "PWR"
+# Same code AND same label as 전력 above: one system code must present one name,
+# or the legend shows whichever rule happened to be seen first. The distinction
+# between the cable route and the circuits it carries lives in `medium`.
+label = "전력"
+medium = "TRAY"
+discipline = "electrical"
+rationale = "실측 35개. 트레이는 경로만 제공하고 전기적 연결 관계를 담지 않습니다 — 트레이끼리 65개 간선이 있을 뿐 분전반에 닿지 않습니다."
+
+# ---------------------------------------------------------------------------
+# 2. 설비 역할 매핑 — Revit 패밀리명 패턴 → 설비 역할
+#    `match`는 family/type/name 결합 문자열에 대한 부분일치(대소문자 무시).
+#    위에서부터 첫 일치가 적용됩니다 — 순서가 의미를 가집니다.
+# ---------------------------------------------------------------------------
+
+# --- 격리 장치: S3 격리 계획의 핵심 ---
+[[equipment]]
+match = "GV_仕切弁"
+role = "isolation_valve"
+role_label = "게이트밸브"
+equipment_code = "V"
+isolation = true
+normally_open = true
+rationale = "실측 24개. 격리 계획이 '닫으라'고 지시할 수 있는 유일한 수계통 장치."
+
+[[equipment]]
+match = "CV_逆止弁"
+role = "check_valve"
+role_label = "체크밸브"
+equipment_code = "CV"
+isolation = false
+rationale = "역류만 막습니다. 조작할 수 없으므로 격리 장치가 아닙니다."
+
+[[equipment]]
+match = "ボールジョイント"
+role = "flex_joint"
+role_label = "볼조인트"
+equipment_code = "FJ"
+isolation = false
+
+[[equipment]]
+match = "VD_風量調整ダンパー"
+role = "isolation_damper"
+role_label = "풍량조정댐퍼"
+equipment_code = "VD"
+isolation = true
+normally_open = true
+
+[[equipment]]
+match = "VD_風量調節ダンパー"
+role = "isolation_damper"
+role_label = "풍량조절댐퍼"
+equipment_code = "VD"
+isolation = true
+normally_open = true
+
+[[equipment]]
+match = "FD_防火ダンパー"
+role = "fire_damper"
+role_label = "방화댐퍼"
+equipment_code = "FD"
+isolation = false
+rationale = "화재 시 자동 폐쇄. 운전 중 조작 대상이 아니므로 격리 장치로 세지 않습니다."
+
+[[equipment]]
+match = "CD_逆流防止ダンパー"
+role = "check_damper"
+role_label = "역류방지댐퍼"
+equipment_code = "CD"
+isolation = false
+
+# --- 공조 주요 설비 ---
+[[equipment]]
+match = "ビルマルチ室外機"
+role = "heat_source"
+role_label = "VRF 실외기"
+equipment_code = "ODU"
+rationale = "실측 10대, 45.0kW. 07061_EHP — EHP 빌딩멀티 실외기입니다. 냉동기도 냉각탑도 이 건물에 없으므로 이것이 열원입니다."
+
+[[equipment]]
+match = "室内機"
+role = "terminal_unit"
+role_label = "VRF 실내기"
+equipment_code = "IDU"
+rationale = "실측 74대. 천장매입 덕트형과 4방향 카세트형. 영향도 추적의 종단이며 구역 온도를 실제로 만드는 설비입니다."
+
+[[equipment]]
+match = "全熱交換器"
+role = "heat_recovery_ventilator"
+role_label = "전열교환기"
+equipment_code = "HRV"
+rationale = "실측 40대. 09040_HEU — 외기를 들이면서 배기로 열을 회수합니다. 급기와 배기 양쪽에 걸칩니다."
+
+[[equipment]]
+match = "増圧給水ポンプユニット"
+role = "pump"
+role_label = "증압 급수펌프"
+equipment_code = "P"
+rationale = "실측 1대. 급수 계통의 증압용."
+
+[[equipment]]
+match = "消火ポンプユニット"
+role = "fire_pump"
+role_label = "소화펌프"
+equipment_code = "PF"
+rationale = "평상시 정지 상태가 정상입니다 — 알람 엔진이 이 역할만 '정지'를 이상으로 보지 않습니다."
+
+[[equipment]]
+match = "屋内消火栓"
+role = "fire_hydrant"
+role_label = "옥내소화전"
+equipment_code = "FH"
+rationale = "실측 4대. 05020 — 이전 판에서는 어떤 규칙에도 걸리지 않아 역할 없이 'EQ' 태그로 남아 있었습니다. 스프링클러가 아니라 소화전입니다."
+
+[[equipment]]
+match = "消音ボックス付送風機"
+role = "fan"
+role_label = "소음함 송풍기"
+equipment_code = "FAN"
+rationale = "실측 16대. 11030 — 덕트 인라인형."
+
+[[equipment]]
+match = "天井扇"
+role = "fan"
+role_label = "천장 환기팬"
+equipment_code = "FAN"
+rationale = "실측 12대. 11001 — 화장실·탕비실 국소배기."
+
+# --- 전기 ---
+[[equipment]]
+match = "分電盤"
+role = "distribution_panel"
+role_label = "분전반"
+equipment_code = "PNL"
+isolation = true
+rationale = "실측 8대. 격리 계획의 전기 차단 단계가 이것을 닫으라고 지시합니다 — 다만 이 모델에는 결선이 없어 실제로는 발동하지 않습니다(docs/FRD.md §9.10)."
+
+[[equipment]]
+match = "制御盤"
+role = "control_panel"
+role_label = "제어반"
+equipment_code = "CP"
+
+[[equipment]]
+match = "端子盤"
+role = "terminal_board"
+role_label = "단자반"
+equipment_code = "TB"
+
+# --- 공기 터미널 및 말단 ---
+[[equipment]]
+match = "吹出口"
+role = "air_terminal_supply"
+role_label = "급기 취출구"
+equipment_code = "AT"
+
+[[equipment]]
+match = "吸込口"
+role = "air_terminal_return"
+role_label = "환기 흡입구"
+equipment_code = "AT"
+
+[[equipment]]
+match = "チャンバ"
+role = "plenum"
+role_label = "챔버/플리넘"
+equipment_code = "CB"
+
+# --- 배수 ---
+[[equipment]]
+match = "雑排水桝"
+role = "drain_pit"
+role_label = "잡배수받이"
+equipment_code = "PIT"
+
+[[equipment]]
+match = "汚水桝"
+role = "drain_pit"
+role_label = "오수받이"
+equipment_code = "PIT"
+
+[[equipment]]
+match = "雨水桝"
+role = "drain_pit"
+role_label = "우수받이"
+equipment_code = "PIT"
+
+[[equipment]]
+match = "床上掃除口"
+role = "cleanout"
+role_label = "청소구"
+equipment_code = "CO"
+
+# ---------------------------------------------------------------------------
+# 3. 자산 레지스트리에서 제외 — 그래프에는 남지만 운영 자산으로 세지 않습니다.
+# ---------------------------------------------------------------------------
+
+[[exclude_from_registry]]
+match = "スリーブ"
+reason = "배관 슬리브. 관통 개구부이며 운영 대상 설비가 아님. 실측 152개로 '기계 장비' 카테고리 최다 — 세면 설비 수량이 심하게 왜곡됨."
+
+[[exclude_from_registry]]
+match = "サービススペース"
+reason = "서비스 공간 표시용 형상. 설비가 아님."
+
+[[exclude_from_registry]]
+match = "機械基礎"
+reason = "기계 기초. 구조물이며 운영 대상이 아님."
+
+[[exclude_from_registry]]
+match = "制気口矢印"
+reason = "제기구 방향 기호. 주석 형상."
+
+[[exclude_from_registry]]
+match = "制気口吸込記号"
+reason = "제기구 기호. 주석 형상."
+
+[[exclude_from_registry]]
+match = "ハンドホール"
+reason = "핸드홀. 토목 구조물."
+
+# ---------------------------------------------------------------------------
+# 4. 카테고리 → 분야(discipline) 기본값
+#    시스템 분류가 비어 있는 자산의 폴백입니다.
+# ---------------------------------------------------------------------------
+
+[category_discipline]
+"배관" = "piping"
+"배관 부속류" = "piping"
+"배관 밸브류" = "piping"
+"위생기구" = "piping"
+"스프링클러" = "piping"
+"덕트" = "mechanical"
+"덕트 부속" = "mechanical"
+"덕트 액세서리" = "mechanical"
+"공기 터미널" = "mechanical"
+"기계 장비" = "mechanical"
+"전기 장비" = "electrical"
+"케이블 트레이" = "electrical"
+"케이블 트레이 부속류" = "electrical"
+"전선관" = "electrical"
+"특수 시설물" = "other"
+
+# ---------------------------------------------------------------------------
+# 5. 공급원 지정 — 어떤 역할이 그 계통의 공급을 만들어내는가
+#
+#    간선에 방향을 날조하지 않기 위한 장치입니다. 이 모델의 수계통은 루프이고
+#    공급/환수 라벨이 없어서, 공급원에서 바깥으로 배향하면 환수 구간이 정확히
+#    뒤집힙니다. 그래서 방향 대신 '영역(territory)'을 계산합니다.
+# ---------------------------------------------------------------------------
+
+[[source]]
+system = "HYD"
+role = "heat_source"
+rationale = "VRF 실외기가 냉온수 회로의 공급원. 회로(R1-1 등)마다 한 대가 실내기들을 먹입니다."
+
+[[source]]
+system = "EA"
+role = "fan"
+rationale = "배기팬이 배기 계통의 구동원. 흡입 영역이 그 팬의 담당 구역이 됩니다."
+
+[[source]]
+system = "EA"
+role = "heat_recovery_ventilator"
+rationale = "전열교환기도 배기측 구동원입니다. 이 모델에서 HRV 40대는 급기가 아니라 배기로 분류됩니다(실측) — 역할 이름만 보고 계통을 짐작하면 틀립니다."
+
+[[source]]
+system = "SA"
+role = "fan"
+rationale = "급기 계통의 송풍기. 이 모델에는 4대뿐이라 커버리지가 낮습니다."
+
+[[source]]
+system = "PWR"
+role = "distribution_panel"
+rationale = "분전반이 하위 부하의 공급원. 다만 이 모델의 분전반은 system이 비어 있어 이 규칙은 아무 자산에도 매칭되지 않습니다 — 리포트의 unmatchedRules에 그대로 드러납니다. Revit 전기 회로 데이터 부재가 원인이며, 규칙을 지우지 않고 남겨 공백이 보이게 둡니다."
+
+# 공급원을 두지 않은 계통과 그 이유:
+#   SAN  오배수 - 중력 배수에는 "공급원"이 없습니다. 의미 있는 질의는 역방향
+#                 (무엇이 이 배수받이로 흘러드는가)이며 drain_pit은 싱크입니다.
+#   VENT 통기   - 같은 이유. 대기로 열린 경로입니다.
+#   DCW  급수   - 인입 지점이 모델 경계 밖입니다. 증압펌프 1대가 있지만
+#                 계통 전체의 공급원이라고 선언할 근거가 없습니다.
+#   FP   소방   - 소화펌프가 모델에 없습니다(소화전만 4대).
+#   RA   환기   - 환기는 실내기가 끌어들이는 것이지 독립 구동원이 없습니다.

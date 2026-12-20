@@ -1,0 +1,16 @@
+{
+  "type": "convert",
+  "label": "fbx to glb, half scale, centred",
+  "params": {
+    "source": "D:\\assets\\in\\character.fbx",
+    "target": "D:\\assets\\out\\character.glb",
+    "scale": 0.5,
+    "center_origin": true,
+    "apply_modifiers": true,
+    "export_materials": true,
+    "embed_textures": true,
+    "forward_axis": "-Z",
+    "up_axis": "Y"
+  },
+  "timeout_sec": 600
+}

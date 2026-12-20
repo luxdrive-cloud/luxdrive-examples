@@ -1,0 +1,10 @@
+{
+  "type": "inspect",
+  "label": "QA a delivery before it ships",
+  "params": {
+    "source": "D:\\assets\\in\\character.fbx",
+    "checks": ["all"],
+    "include_per_object": true,
+    "max_objects": 200
+  }
+}

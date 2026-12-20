@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>BimTwin Revit Bridge</Name>
+    <Assembly>BimTwinBridge\BimTwin.RevitBridge.dll</Assembly>
+    <FullClassName>BimTwin.RevitBridge.App</FullClassName>
+    <ClientId>7F3A1C4E-2B58-4D16-9A7C-E51D0B4C8A92</ClientId>
+    <VendorId>BIMTWIN</VendorId>
+    <VendorDescription>BimTwin - building services digital twin</VendorDescription>
+  </AddIn>
+</RevitAddIns>

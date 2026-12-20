@@ -1,0 +1,9 @@
+{
+  "type": "script",
+  "label": "build a lattice of cubes and export it",
+  "params": {
+    "args": { "count": 5, "spacing": 2.5 },
+    "code": "import os\nimport bpy\n\ncount = int(ARGS.get('count', 3))\nspacing = float(ARGS.get('spacing', 2.0))\n\nbpy.ops.wm.read_homefile(use_empty=True)\nfor i in range(count):\n    progress((i + 1) / count, f'cube {i + 1}/{count}')\n    bpy.ops.mesh.primitive_cube_add(location=(i * spacing, 0, 0))\n\ntarget = os.path.join(OUT_DIR, 'lattice.glb')\nbpy.ops.export_scene.gltf(filepath=target, export_format='GLB')\n\nRESULT = {\n    'cubes': count,\n    'objects': len(bpy.data.objects),\n    'glb_bytes': os.path.getsize(target),\n}\n"
+  },
+  "timeout_sec": 300
+}
