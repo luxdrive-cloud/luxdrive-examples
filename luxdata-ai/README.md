@@ -21,8 +21,13 @@ Inside the code the toolset is called **BimTwin**; you will see that name in nam
 | [`viewer/`](viewer) | The 3D dashboard and the room schedule window | Vite, React, three.js, React Three Fiber |
 | [`docs/`](docs) | Why it was built (PRD), requirements and how far they are met (FRD), design and schemas (ARCHITECTURE), current state and reproduction commands (STATUS) | |
 
-Planned next to these, and not here yet: `schema/` (JSON Schemas of the datasets), `converter/` (BIM to dataset) and
-`samples/` (public IFC models with their sources and licenses).
+The dataset work, which reads IFC and does not need Revit:
+
+| Folder | What it is | Stack |
+|---|---|---|
+| [`schema/`](schema) | The dataset specification 0.1 and its JSON Schemas | JSON Schema 2020-12 |
+| [`converter/`](converter) | `luxdata`: IFC files of one building to a dataset, and a validator | Python, IfcOpenShell |
+| [`samples/`](samples) | Public IFC models to try it on, downloaded by a script, with their sources and licenses | |
 
 ## Status
 
@@ -30,7 +35,8 @@ Planned next to these, and not here yet: `schema/` (JSON Schemas of the datasets
 |---|---|
 | Revit add-in, importer, tools, Blender worker, backend, viewer | Working, with tests. Built for and measured on one building of three Revit documents (MEP, architecture, structure) |
 | Publishing a twin into a LUXDrive project | In development |
-| Dataset specification, space graph, structural and MEP asset converters | Planned |
+| Dataset specification 0.1, IFC to dataset, validator | Working, with tests. Writes what the model states: spaces, objects, their classes and the model's own relations |
+| Space graph (which rooms a door joins), structural and MEP asset converters | Planned |
 
 Two things to know before you start:
 
@@ -64,6 +70,7 @@ cd blender-worker ; pip install -e ".[dev]" ; python -m pytest -q
 cd backend        ; pip install -e . pytest ; python -m pytest -q
 cd importer       ; $env:PYTHONPATH = "src" ; python -m pytest -q
 cd viewer         ; npx vitest run ; npx tsc -b --noEmit
+cd converter      ; pip install -e ".[dev]" ; python -m pytest -q
 ```
 
 `importer` has no dependencies of its own beyond pytest. Tests that need a real Blender or a running Revit skip when
@@ -73,6 +80,8 @@ there is none.
 
 The code in this folder is MIT-licensed, like the rest of this repository (see [`LICENSE`](../LICENSE)).
 
+- The converter uses [IfcOpenShell](https://ifcopenshell.org) (LGPL-3.0) as an installed dependency; it is not
+  copied here. The sample models keep their own licenses (see [`samples/`](samples)).
 - [blender-mcp](https://github.com/ahujasid/blender-mcp) by Siddharth Ahuja (MIT) is a separate project that was used
   alongside this work. It is not copied here.
 - Revit and Autodesk are trademarks of Autodesk, Inc. Blender is a trademark of the Blender Foundation. This project

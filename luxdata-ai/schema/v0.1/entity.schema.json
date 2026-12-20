@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://luxdrive.cloud/schemas/luxdata/v0.1/entity.schema.json",
+  "title": "LUXData entity (one line of entities.jsonl)",
+  "type": "object",
+  "required": ["entity_id", "name", "source", "semantic", "storey", "geometry"],
+  "additionalProperties": false,
+  "properties": {
+    "entity_id": { "$ref": "common.schema.json#/$defs/id" },
+    "name": { "type": ["string", "null"] },
+    "source": { "$ref": "common.schema.json#/$defs/source_ref" },
+    "semantic": {
+      "type": "object",
+      "required": ["class", "domain", "source_class"],
+      "additionalProperties": false,
+      "properties": {
+        "class": { "description": "The dataset's own class (schema/README.md, 'Classes').", "type": "string", "pattern": "^[A-Z][A-Za-z]+$" },
+        "domain": { "enum": ["architecture", "structure", "mep", "furnishing", "site", "system", "other"] },
+        "source_class": { "type": "string" },
+        "predefined_type": { "type": ["string", "null"] },
+        "type_name": { "type": ["string", "null"] }
+      }
+    },
+    "storey": {
+      "description": "The storey the source files the object under; null when it files it nowhere.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/id" }, { "type": "null" }]
+    },
+    "geometry": { "anyOf": [{ "$ref": "common.schema.json#/$defs/box" }, { "type": "null" }] },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width_m": { "$ref": "common.schema.json#/$defs/sourced_number" },
+        "height_m": { "$ref": "common.schema.json#/$defs/sourced_number" },
+        "length_m": { "$ref": "common.schema.json#/$defs/sourced_number" }
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value_source"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "value_source": { "$ref": "common.schema.json#/$defs/value_source" }
+        }
+      }
+    },
+    "properties": {
+      "description": "Named facts with their source. v0.1 names: is_external, load_bearing, fire_rating.",
+      "type": "object",
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/sourced_value" }
+    }
+  }
+}

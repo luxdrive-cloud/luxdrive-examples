@@ -24,7 +24,7 @@ tokens and SDK installation, in the order you need them.
 | [`lcsp/viewer`](lcsp/viewer) | DWG to LCSP Converter | Show an `.lcsp` drawing in a web page with the Viewer SDK |
 | [`lcsp/self-hosted`](lcsp/self-hosted) | DWG to LCSP Converter Self-Hosted | Convert a folder of drawings with `lcspc` |
 | [`llm-finetune`](llm-finetune) | LUXConnector LLM Fine-Tuning | A dataset folder in the format LUXConnector trains on |
-| [`luxdata-ai`](luxdata-ai) | LUXData AI (open source) | The digital twin toolset: a Revit add-in, the import pipeline, a Blender batch worker, a telemetry backend and the 3D viewer |
+| [`luxdata-ai`](luxdata-ai) | LUXData AI (open source) | The digital twin toolset (a Revit add-in, the import pipeline, a Blender batch worker, a telemetry backend, the 3D viewer), and `luxdata`: IFC models to datasets a robot can read, with the dataset specification |
 
 ## What you need
 

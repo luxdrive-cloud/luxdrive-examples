@@ -24,3 +24,9 @@ build/
 .env
 # The export dialog writes %APPDATA%\BimTwin\export-settings.json, outside the tree. A guard in case one is copied in.
 export-settings.json
+
+# Sample models are downloaded by samples/fetch.py; converted datasets are output.
+samples/**/*.ifc
+samples/**/*.part
+out/
+*.egg-info/
