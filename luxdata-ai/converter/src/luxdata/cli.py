@@ -1,6 +1,7 @@
 """luxdata: convert a BIM model into a dataset, and check a dataset.
 
     luxdata convert-ifc -o out/digital-hub --name "Digital Hub" arc.ifc heating.ifc
+    luxdata convert-revit -o out/my-building exports/arc.extract.json exports/arc.rooms.json
     luxdata validate out/digital-hub --report out/digital-hub/report.json
     luxdata route out/digital-hub 0-8 2-13
     luxdata plan out/digital-hub E01_OKRD -o e01.svg
@@ -25,10 +26,8 @@ def _slug(text: str) -> str:
 
 
 def _convert_ifc(args: argparse.Namespace) -> int:
-    from .dataset import merge, write
     from .ifc_source import read_ifc
 
-    rights = {"license": args.license, "rights_holder": args.rights_holder, "origin_url": args.origin_url}
     sources, used = [], set()
     for item in args.files:
         # FILE or SOURCE_ID=FILE; the id defaults to the file name.
@@ -43,7 +42,44 @@ def _convert_ifc(args: argparse.Namespace) -> int:
             return 2
         used.add(source_id)
         print(f"reading {path.name} as {source_id} ...", file=sys.stderr)
-        sources.append(read_ifc(path, source_id, with_geometry=not args.no_geometry, rights=rights))
+        sources.append(read_ifc(path, source_id, with_geometry=not args.no_geometry, rights=_rights(args)))
+    return _write(args, sources)
+
+
+def _convert_revit(args: argparse.Namespace) -> int:
+    from .revit_source import NotAnExport, files_of, read_revit
+
+    files: list[tuple[str, Path]] = []
+    for item in args.files:
+        source_id, _, file_name = item.rpartition("=") if "=" in item and not Path(item).exists() else ("", "", item)
+        path = Path(file_name)
+        found = files_of(path) if path.exists() else []
+        if not found:
+            print(f"luxdata: no Revit export at {path}", file=sys.stderr)
+            return 2
+        if source_id and len(found) > 1:
+            print(f"luxdata: {path} holds {len(found)} exports; ID= names one file", file=sys.stderr)
+            return 2
+        for export in found:
+            name = _slug(source_id or export.name.removesuffix(".json"))
+            if name in {used for used, _ in files}:
+                print(f"luxdata: two sources would be called {name!r}; name them with ID=FILE", file=sys.stderr)
+                return 2
+            files.append((name, export))
+    try:
+        sources = read_revit(files, _rights(args))
+    except (NotAnExport, json.JSONDecodeError) as problem:
+        print(f"luxdata: {problem}", file=sys.stderr)
+        return 2
+    return _write(args, sources)
+
+
+def _rights(args: argparse.Namespace) -> dict:
+    return {"license": args.license, "rights_holder": args.rights_holder, "origin_url": args.origin_url}
+
+
+def _write(args: argparse.Namespace, sources: list) -> int:
+    from .dataset import merge, write
 
     name = args.name or Path(args.files[0]).stem
     dataset = merge(sources, args.id or _slug(name), name)
@@ -215,10 +251,19 @@ def main(argv: list[str] | None = None) -> int:
     convert.add_argument("--name", help="the dataset's name (default: the first file's name)")
     convert.add_argument("--id", help="the dataset's id (default: from the name)")
     convert.add_argument("--no-geometry", action="store_true", help="skip bounding boxes; much faster, geometry is null")
-    convert.add_argument("--license", help="the license the source model is under, recorded per source")
-    convert.add_argument("--rights-holder", help="who holds the rights to the source model")
-    convert.add_argument("--origin-url", help="where the source model was obtained")
     convert.set_defaults(run=_convert_ifc)
+
+    revit = commands.add_parser("convert-revit", help="write a dataset from the Revit add-in's exports of one building")
+    revit.add_argument("files", nargs="+", metavar="FILE",
+                       help="an extract, a room schedule or a .twin/<model> folder, or ID=FILE; the first is primary")
+    revit.add_argument("-o", "--output", required=True, help="folder to write the dataset into")
+    revit.add_argument("--name", help="the dataset's name (default: the first file's name)")
+    revit.add_argument("--id", help="the dataset's id (default: from the name)")
+    revit.set_defaults(run=_convert_revit)
+    for command in (convert, revit):
+        command.add_argument("--license", help="the license the source model is under, recorded per source")
+        command.add_argument("--rights-holder", help="who holds the rights to the source model")
+        command.add_argument("--origin-url", help="where the source model was obtained")
 
     check = commands.add_parser("validate", help="check a dataset folder against the schemas and its own references")
     check.add_argument("folder")

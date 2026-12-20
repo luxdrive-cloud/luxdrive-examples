@@ -99,13 +99,19 @@ def summarise(dataset: dict) -> dict:
             1 for e in entities if e.get("storey") is None and e.get("semantic", {}).get("domain") != "system"
         ),
     }
-    if dataset.get("manifest", {}).get("space_graph"):
+    if _has_graph(dataset):
         result["space_graph"] = _graph_summary(dataset)
     if any(r.get("type") == "connected_to" for r in relations):
         result["services"] = _services_summary(dataset)
     if dataset.get("manifest", {}).get("structure"):
         result["structure"] = _structure_summary(dataset)
     return result
+
+
+def _has_graph(dataset: dict) -> bool:
+    """Worked out from geometry (the manifest says how), or stated by the model (the relations are there)."""
+    return bool(dataset.get("manifest", {}).get("space_graph")) or \
+        any(r.get("type") == "connects" for r in dataset.get("relations", []))
 
 
 def _services_summary(dataset: dict) -> dict:
@@ -282,7 +288,8 @@ def validate(dataset: dict, validators: dict[str, Draft202012Validator] | None =
         if kind == "open_to" and not {record.get("source"), record.get("target")} <= rooms and \
                 {record.get("source"), record.get("target")} <= known:
             report.error("graph", f"relations[{index}]", "open_to must join two rooms")
-        if kind in ("connects", "open_to", "supported_by") and record.get("value_source") == "design":
+        if kind in ("connects", "open_to", "supported_by") and record.get("value_source") == "design" and \
+                not (kind == "connects" and str(record.get("source")).startswith("rvt:")):  # Revit states a door's rooms
             report.warn("graph_source", f"relations[{index}]", "a worked-out relation should not say 'design'")
     for record in entities:
         unconnected = (record.get("ports") or {}).get("unconnected", 0)
@@ -297,7 +304,7 @@ def validate(dataset: dict, validators: dict[str, Draft202012Validator] | None =
             name = record.get("semantic", {}).get("class")
             if name in ("Column", "Beam") and record.get("geometry") and record.get("entity_id") not in resting:
                 report.warn("nothing_below", f"entities:{record.get('entity_id')}", f"no support was found under this {name.lower()}")
-    if manifest.get("space_graph"):
+    if _has_graph(dataset):
         from . import space_graph
 
         joined = Counter(r.get("source") for r in relations if r.get("type") == "connects")

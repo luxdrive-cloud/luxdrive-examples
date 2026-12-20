@@ -3,12 +3,14 @@
     python -m bimtwin_importer build <export.json> -o <twin_model.json>
     python -m bimtwin_importer isolate <twin_model.json> --tag 1F-V-003
     python -m bimtwin_importer impact <twin_model.json> --tag 1F-CH-001
+    python -m bimtwin_importer publish <data folder> --project <name or id>
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -183,6 +185,28 @@ def cmd_viewer(args: argparse.Namespace) -> int:
     for system in bundle["systems"]:
         _out(f"    {system['id']:6} {system['label']:14} {system['color']}  "
              f"{system['count']:5} assets, {system['withGeometry']:5} with geometry")
+    return 0
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    from . import publish as publish_mod
+
+    try:
+        files = publish_mod.plan(args.data)
+        total_mb = sum(file.size for file in files) / 1024 / 1024
+        _out(f"{len(files)} files, {total_mb:,.1f} MB -> {publish_mod.TARGET_FOLDER}/")
+        client = publish_mod.Client(args.server, os.environ.get("LUXDRIVE_TOKEN", ""))
+        project = publish_mod.find_project(client, args.project)
+        _out(f"project: {project['name']}  ({project['projectId']})  on {args.server}")
+        if args.dry_run:
+            for file in files:
+                _out(f"  {file.path}  ({file.size / 1024:,.0f} KB)")
+            _out("dry run: nothing was sent")
+            return 0
+        result = publish_mod.publish(client, project, files, _out)
+    except publish_mod.PublishError as problem:
+        raise SystemExit(f"not published: {problem}")
+    _out(f"published: {len(result.uploaded)} uploaded, {len(result.unchanged)} unchanged")
     return 0
 
 
@@ -392,6 +416,18 @@ def main(argv: list[str] | None = None) -> int:
              "governed - at 0%% the result is the connected region under another name.",
     )
     p_imp.set_defaults(func=cmd_impact)
+
+    p_pub = sub.add_parser(
+        "publish",
+        help="upload the bundle into a LUXDrive project's .twin/_fm folder, where the "
+             "Digital twin page reads it. The token comes from LUXDRIVE_TOKEN.",
+    )
+    p_pub.add_argument("data", type=Path, help="the data folder holding twin/ and geometry/")
+    p_pub.add_argument("--project", required=True, help="project id, or its exact name")
+    p_pub.add_argument("--server", default="https://app.luxdrive.cloud")
+    p_pub.add_argument("--dry-run", action="store_true",
+                       help="check the files, the token and the project; send nothing")
+    p_pub.set_defaults(func=cmd_publish)
 
     args = parser.parse_args(argv)
     return args.func(args)

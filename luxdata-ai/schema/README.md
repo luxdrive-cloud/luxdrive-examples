@@ -33,8 +33,8 @@ An identifier is a source prefix and the source's own stable key:
 | Prefix | Key | Example |
 |---|---|---|
 | `ifc:` | IFC `GlobalId` | `ifc:03fYK2KZb9bQXMSPptFYJv` |
-| `rvt:` | Revit `UniqueId` | reserved; no Revit reader yet |
-| `ds:` | a name the dataset defines itself | reserved |
+| `rvt:` | Revit `UniqueId` | `rvt:01234567-89ab-cdef-0123-456789abcdef-0001e240` |
+| `ds:` | a name the dataset defines itself | `ds:storey-3f2a…`: a level of a Revit export that has only its name |
 
 The identifier is not invented and not renumbered: exporting the same model again gives the same identifiers, and
 an identifier leads back to one object in the model. An identifier is used by one record only, across spaces and
@@ -166,6 +166,59 @@ Openings, distribution ports, annotations and grids are not entities.
 A source class is matched by itself and then by its supertypes, so `IfcWallStandardCase` is a `Wall`. An object
 whose class is not in the table is kept as `Other`, with its `source_class`, and the validator reports it.
 
+A Revit element is classed by its built-in category, which is coarser than an IFC class. Pipe and duct accessories
+hold valves, strainers, drains and dampers alike, so they are the general `DistributionElement` and never `Valve`;
+`OST_StructuralFraming` holds braces as well as beams. The domain is the class's own, as above; a category that is not
+listed is `Other`.
+
+| Revit category | `class` |
+|---|---|
+| `OST_Walls` | `Wall` |
+| `OST_StackedWalls` | `Wall` |
+| `OST_CurtainWallPanels` | `Plate` |
+| `OST_CurtainWallMullions` | `Member` |
+| `OST_Doors` | `Door` |
+| `OST_Windows` | `Window` |
+| `OST_Stairs` | `Stair` |
+| `OST_MultistoryStairs` | `Stair` |
+| `OST_StairsRuns` | `StairFlight` |
+| `OST_StairsLandings` | `Slab` |
+| `OST_StairsStringerCarriage` | `Member` |
+| `OST_Ramps` | `Ramp` |
+| `OST_StairsRailing` | `Railing` |
+| `OST_StairsRailingBaluster` | `Railing` |
+| `OST_RailingTopRail` | `Railing` |
+| `OST_RailingSupport` | `Railing` |
+| `OST_Ceilings` | `Covering` |
+| `OST_Roofs` | `Roof` |
+| `OST_Columns` | `Column` |
+| `OST_StructuralColumns` | `Column` |
+| `OST_StructuralFraming` | `Beam` |
+| `OST_Floors` | `Slab` |
+| `OST_StructuralFoundation` | `Footing` |
+| `OST_StructuralTruss` | `Member` |
+| `OST_PipeCurves` | `PipeSegment` |
+| `OST_FlexPipeCurves` | `PipeSegment` |
+| `OST_PipeFitting` | `PipeFitting` |
+| `OST_DuctCurves` | `DuctSegment` |
+| `OST_FlexDuctCurves` | `DuctSegment` |
+| `OST_DuctFitting` | `DuctFitting` |
+| `OST_CableTray` | `CableCarrierSegment` |
+| `OST_Conduit` | `CableCarrierSegment` |
+| `OST_CableTrayFitting` | `FlowFitting` |
+| `OST_ConduitFitting` | `FlowFitting` |
+| `OST_DuctTerminal` | `AirTerminal` |
+| `OST_PlumbingFixtures` | `SanitaryTerminal` |
+| `OST_Sprinklers` | `FireSuppressionTerminal` |
+| `OST_LightingFixtures` | `FlowTerminal` |
+| `OST_PipeAccessory` | `DistributionElement` |
+| `OST_DuctAccessory` | `DistributionElement` |
+| `OST_MechanicalEquipment` | `DistributionElement` |
+| `OST_ElectricalEquipment` | `DistributionElement` |
+| `OST_ElectricalFixtures` | `DistributionElement` |
+| `OST_Casework` | `Furnishing` |
+| `OST_Furniture` | `Furnishing` |
+
 ### Relations
 
 Read as: `source` `type` `target`.
@@ -177,7 +230,7 @@ Read as: `source` `type` `target`.
 | `hosted_by` | A door or window sits in an opening of the target | `IfcRelFillsElement`, `IfcRelVoidsElement` |
 | `member_of` | An entity belongs to a system | `IfcRelAssignsToGroup` |
 | `connected_to` | Two building-services objects are joined at a port | `IfcRelConnectsPorts` |
-| `connects` | A door, stair, ramp or lift gives passage into a room | worked out: the space graph |
+| `connects` | A door, stair, ramp or lift gives passage into a room | worked out: the space graph; a Revit door: its From Room and To Room |
 | `open_to` | Two rooms are not walled off from each other; written once per pair | worked out: the space graph |
 | `supported_by` | An object rests on another | worked out: structure |
 
@@ -188,7 +241,9 @@ has `value_source` `inferred` and a `detail` with the numbers behind it.
 
 The rooms are the nodes. Two rooms are neighbours when one connector `connects` both, or when they are `open_to`
 each other. Many models do not say which rooms a door joins (IFC has `IfcRelSpaceBoundary` for it, and exports often
-leave it out), so it is worked out:
+leave it out), so it is worked out. Revit does say it for doors: those relations are `design`, with `detail.side`
+`from` or `to`, and the rest of this section does not apply to them.
+
 
 - **Doors.** The door's plane is the long horizontal direction of its own shape. A point is taken at standing
   height (1.0 m) a short way out from each face - 0.15 m, then 0.3, 0.5 and 0.8 m until it lands in a room's
@@ -272,7 +327,7 @@ when the support runs into or through what it carries). Know its limits before u
 | `no_parent` | A storey or room with no parent |
 | `door_joins_no_room` | A door that stands at the edge of no room |
 | `room_unreached` | A room no door, stair or open passage leads to (a shaft, or a lift with no modelled door) |
-| `graph_source` | A worked-out relation that says `design` |
+| `graph_source` | A worked-out relation that says `design` (a Revit door's rooms are stated, not worked out) |
 | `port_joined_to_nothing` | A building-services object with a port the model joins to nothing |
 | `nothing_below` | A column or beam under which no support was found |
 

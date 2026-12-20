@@ -132,7 +132,8 @@ FBX export  →  blender-worker converts to GLB  →  UniqueId + chosen BIM
                                                    extras  →  _ids.json sidecar
 ```
 
-It also writes the model extract (`<name>.extract.json`) by default, and that
+It also writes the model extract (`<name>.extract.json`) by default (elements, systems, connections, levels, and for
+each door the rooms Revit puts on either side of it), and that
 default is load-bearing. The GLB records which document revision its uniqueIds
 came from; a later twin build refuses the pairing if its extract says anything
 else. Taking both from one session is the only way to guarantee they agree —

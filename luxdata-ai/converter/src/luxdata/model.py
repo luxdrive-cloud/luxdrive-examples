@@ -5,6 +5,9 @@ with no second model to keep in step with them.
 """
 from __future__ import annotations
 
+import hashlib
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 FRAME = "map"
@@ -12,6 +15,28 @@ FRAME = "map"
 VALUE_SOURCES = (
     "measured", "manufacturer", "design", "sensor", "inferred", "synthetic", "assumed", "unknown",
 )
+
+
+@dataclass
+class SourceModel:
+    """One source file, read: its manifest entry, records and anything worth telling the reader."""
+
+    manifest: dict
+    spaces: list[dict] = field(default_factory=list)
+    entities: list[dict] = field(default_factory=list)
+    relations: list[dict] = field(default_factory=list)
+    georeference: dict | None = None
+    notes: list[str] = field(default_factory=list)
+    #: Door-to-room connections were worked out for this source (it has rooms and geometry was read).
+    has_space_graph: bool = False
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def sourced(value: Any, value_source: str = "design", basis: str | None = None) -> dict:

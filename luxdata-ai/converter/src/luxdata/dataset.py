@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import SCHEMA_VERSION, __version__, model
-from .ifc_source import SourceModel
+from .model import SourceModel
 
 STOREY_TOLERANCE_M = 0.05
 FILES = {"spaces": "spaces.jsonl", "entities": "entities.jsonl", "relations": "relations.jsonl"}

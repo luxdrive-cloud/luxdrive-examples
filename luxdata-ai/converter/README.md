@@ -1,6 +1,6 @@
 # luxdata: BIM model to dataset
 
-Reads the IFC files of one building and writes a LUXData dataset: spaces, entities and relations, with the BIM
+Reads the IFC files of one building, or the Revit add-in's exports of it, and writes a LUXData dataset: spaces, entities and relations, with the BIM
 identifier on every record and the source on every value. The format is the
 [dataset specification 0.3](../schema/README.md).
 
@@ -40,6 +40,29 @@ luxdata convert-ifc -o out\my-building --name "My building" architecture.ifc hea
   graph, which needs the rooms' and doors' shapes.
 
 Bounding boxes come from IfcOpenShell's geometry engine and take most of the time (see the measurements below).
+
+## Convert Revit exports
+
+```powershell
+luxdata convert-revit -o out\my-building --name "My building" arc.extract.json arc.rooms.json str.extract.json
+```
+
+Reads what the [Revit add-in](../revit-bridge) writes: extracts, room schedules, or a `.twin/<model>` folder holding
+them. It does not need Revit. Give the architectural extract first, then its rooms. What differs from IFC:
+
+- **A door joins the rooms Revit says it does** (From Room, To Room), so `connects` is `design` here and not
+  `inferred`. An export made before the add-in wrote them gives doors that join nothing, and a note says so. Stairs
+  and open passages are not worked out: the export has no room outlines.
+- **Storeys of several documents are matched by elevation** when the exports carry their levels, and by name when they
+  do not. "2F" and "2FL" then stay two storeys, with a note.
+- **No valves.** Revit's pipe accessories hold valves, strainers and drains alike, so `isolate` finds none to close.
+- **Open connection points are not counted**; the export does not list them all.
+- Boxes are Revit's own and can be larger than the object: a door's includes its drawn swing.
+
+Measured on 2026-12-20 on the exports of one building in three documents (architecture with 113 rooms, structure,
+services), made before the add-in wrote levels and door rooms: 13,051 entities, 137 spaces and 28,286 relations, with
+no schema errors, duplicate identifiers or missing references. None of its 133 doors joins a room, for the reason
+above. The result was not compared with the model in Revit.
 
 ## Validate
 
@@ -217,7 +240,8 @@ no reference for this building, so the door connections were looked at on the pl
 python -m pytest -q
 ```
 
-The tests build a small building with IfcOpenShell, so they need no model file. They cover the conversion, the
+The tests build a small building with IfcOpenShell, and write a small Revit export by hand, so they need no model
+file. They cover the conversion, the
 merge of two source files with different units, the validator's errors and warnings, that the class table in
 the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
 straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
@@ -228,8 +252,9 @@ and port connections and isolation on a small network.
 | File | What it does |
 |---|---|
 | `src/luxdata/ifc_source.py` | Reads one IFC file into records |
+| `src/luxdata/revit_source.py` | Reads the Revit add-in's extracts and room schedules into records |
 | `src/luxdata/dataset.py` | Joins several sources into one dataset; writes and reads the folder |
-| `src/luxdata/vocabulary.py` | Which IFC class becomes which dataset class |
+| `src/luxdata/vocabulary.py` | Which IFC class or Revit category becomes which dataset class |
 | `src/luxdata/space_graph.py` | Room footprints, which rooms doors, stairs and open passages join, routes |
 | `src/luxdata/plan.py` | The SVG plan of a storey |
 | `src/luxdata/reference.py` | Comparison with a reference graph |

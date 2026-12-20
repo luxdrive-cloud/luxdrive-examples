@@ -12,10 +12,8 @@ millimetres.
 """
 from __future__ import annotations
 
-import hashlib
 import math
 import multiprocessing
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import ifcopenshell
@@ -27,6 +25,7 @@ import ifcopenshell.util.system as system_util
 import ifcopenshell.util.unit as unit_util
 
 from . import model, space_graph
+from .model import SourceModel, sha256_of
 from .vocabulary import IFC_SKIPPED, classify_ifc
 
 SPACE_KINDS = {"IfcSite": "site", "IfcBuilding": "building", "IfcBuildingStorey": "storey", "IfcSpace": "room"}
@@ -35,30 +34,8 @@ SPACE_KINDS = {"IfcSite": "site", "IfcBuilding": "building", "IfcBuildingStorey"
 COMMON_PROPERTIES = {"IsExternal": "is_external", "LoadBearing": "load_bearing", "FireRating": "fire_rating"}
 
 
-@dataclass
-class SourceModel:
-    """One source file, read: its manifest entry, records and anything worth telling the reader."""
-
-    manifest: dict
-    spaces: list[dict] = field(default_factory=list)
-    entities: list[dict] = field(default_factory=list)
-    relations: list[dict] = field(default_factory=list)
-    georeference: dict | None = None
-    notes: list[str] = field(default_factory=list)
-    #: Door-to-room connections were worked out for this source (it has rooms and geometry was read).
-    has_space_graph: bool = False
-
-
 def ifc_id(entity) -> str:
     return f"ifc:{entity.GlobalId}"
-
-
-def sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def read_ifc(path: Path, source_id: str, with_geometry: bool = True, rights: dict | None = None) -> SourceModel:

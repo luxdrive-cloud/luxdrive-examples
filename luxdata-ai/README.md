@@ -21,12 +21,12 @@ Inside the code the toolset is called **BimTwin**; you will see that name in nam
 | [`viewer/`](viewer) | The 3D dashboard and the room schedule window | Vite, React, three.js, React Three Fiber |
 | [`docs/`](docs) | Why it was built (PRD), requirements and how far they are met (FRD), design and schemas (ARCHITECTURE), current state and reproduction commands (STATUS) | |
 
-The dataset work, which reads IFC and does not need Revit:
+The dataset work, which reads IFC files or the add-in's exports and does not need Revit:
 
 | Folder | What it is | Stack |
 |---|---|---|
 | [`schema/`](schema) | The dataset specification 0.3 and its JSON Schemas | JSON Schema 2020-12 |
-| [`converter/`](converter) | `luxdata`: IFC files of one building to a dataset with its space graph, services network and supports; a validator; routes, plans and shut-off sections | Python, IfcOpenShell |
+| [`converter/`](converter) | `luxdata`: IFC files or Revit exports of one building to a dataset with its space graph, services network and supports; a validator; routes, plans and shut-off sections | Python, IfcOpenShell |
 | [`samples/`](samples) | Public IFC models to try it on, downloaded by a script, with their sources and licenses | |
 
 ## Status
@@ -34,12 +34,13 @@ The dataset work, which reads IFC and does not need Revit:
 | Part | Status |
 |---|---|
 | Revit add-in, importer, tools, Blender worker, backend, viewer | Working, with tests. Built for and measured on one building of three Revit documents (MEP, architecture, structure) |
-| Publishing a twin into a LUXDrive project | In development |
+| Publishing a twin into a LUXDrive project (`bimtwin_importer publish`) | Written, with tests against a stand-in server; not yet run against a real one |
 | Dataset specification 0.3, IFC to dataset, validator | Working, with tests. Writes what the model states: spaces, objects, their classes and the model's own relations |
 | Space graph: which rooms each door, stair and open passage joins; routes | Working, with tests. Checked against a hand-read reference of one storey of one sample |
 | Building services: what is joined to what at the ports; which valves shut an object off | Working, with tests. Read from the model's ports; not checked against a building |
 | Structure: what rests on what | A first version from bounding boxes, with tests. Crude: it credits every wall that reaches a slab as a support |
-| Reading Revit exports directly; physical properties; simulation scenes | Planned |
+| Revit exports to dataset | Working, with tests, on the exports of one building. Which rooms a door joins needs an export with Revit's From Room and To Room; the add-in code that writes them has not been built or run yet |
+| Physical properties; simulation scenes | Planned |
 
 Two things to know before you start:
 
@@ -62,6 +63,18 @@ cd viewer  ; npm install ; npm run dev    # :5180  (the room schedule is /rooms.
 ```
 
 The commands that regenerate the whole pipeline from a Revit model are in [docs/STATUS.md](docs/STATUS.md), section 8.
+
+To show a built twin in LUXDrive, on the Digital twin page of a project:
+
+```powershell
+cd importer ; $env:PYTHONPATH = "src"
+$env:LUXDRIVE_TOKEN = Read-Host "Token"   # projects.read, files.read, files.write, versions.write
+python -m bimtwin_importer publish ..\data --project "My project" --dry-run
+python -m bimtwin_importer publish ..\data --project "My project"
+```
+
+It uploads the files the viewer loads into the project's `.twin/_fm/` folder through the content API. Running it again
+sends only the files that changed, as new versions.
 
 The worker needs Blender: set `BW_BLENDER_EXE` to your `blender.exe` (see `blender-worker/.env.example`). The add-in
 needs Revit 2027 and its API assemblies, which come with Revit and are not in this repository.

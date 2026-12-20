@@ -174,6 +174,12 @@ public sealed class ExportMepModelCommand : RevitCommand
             asset["systemClassification"] =
                 RevitFacts.ParamText(element, BuiltInParameter.RBS_SYSTEM_CLASSIFICATION_PARAM);
 
+            var door = RevitFacts.DoorFacts(element);
+            if (door is not null)
+            {
+                asset["door"] = door;
+            }
+
             if (includeParameters)
             {
                 asset["parameters"] = RevitFacts.AllParameters(element, 120);
@@ -519,6 +525,7 @@ public sealed class ExportMepModelCommand : RevitCommand
                 // concludes "this element has no material".
                 ["materialLookupFailed"] = materials?.Failed,
             },
+            ["levels"] = RevitFacts.Levels(doc),
             ["systems"] = systems,
             // Distinct materials referenced by the exported elements, with the
             // transparency that says whether a thing is glass. Null when the

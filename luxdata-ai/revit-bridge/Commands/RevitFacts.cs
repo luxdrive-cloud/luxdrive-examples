@@ -170,6 +170,92 @@ public static class RevitFacts
         return info;
     }
 
+    /// <summary>
+    /// What a door joins, as Revit states it: the rooms on either side, its host
+    /// wall and its nominal size. Null for anything that is not a door.
+    ///
+    /// <para>
+    /// FromRoom and ToRoom are the rooms of the project's LAST phase. A null room
+    /// is a fact, not a failure: that side is outside, or has no room placed, or
+    /// its room is in a linked model, which Revit does not look into.
+    /// </para>
+    /// </summary>
+    public static Dictionary<string, object?>? DoorFacts(Element element)
+    {
+        if (element is not FamilyInstance door
+            || door.Category is null
+            || IdValue(door.Category.Id) != (long)BuiltInCategory.OST_Doors)
+        {
+            return null;
+        }
+
+        return new Dictionary<string, object?>
+        {
+            ["fromRoom"] = RoomRef(() => door.FromRoom),
+            ["toRoom"] = RoomRef(() => door.ToRoom),
+            ["hostUniqueId"] = Try(() => door.Host?.UniqueId),
+            // A width is usually a type parameter, and an instance one in some families.
+            ["widthMm"] = LengthMm(door, BuiltInParameter.DOOR_WIDTH)
+                ?? LengthMm(door.Symbol, BuiltInParameter.DOOR_WIDTH),
+            ["heightMm"] = LengthMm(door, BuiltInParameter.DOOR_HEIGHT)
+                ?? LengthMm(door.Symbol, BuiltInParameter.DOOR_HEIGHT),
+        };
+    }
+
+    /// <summary>
+    /// The document's levels with their height above the project origin, which is the
+    /// origin the bounding boxes use. Level names differ between the documents of one
+    /// building ("2F", "2FL"); the height is what matches them.
+    /// </summary>
+    public static List<Dictionary<string, object?>> Levels(Document doc) =>
+        new FilteredElementCollector(doc)
+            .OfClass(typeof(Level))
+            .Cast<Level>()
+            .OrderBy(level => level.ProjectElevation)
+            .Select(level => new Dictionary<string, object?>
+            {
+                ["uniqueId"] = level.UniqueId,
+                ["elementId"] = IdValue(level.Id),
+                ["name"] = level.Name,
+                ["elevationMm"] = FeetToMillimetres(level.ProjectElevation),
+            })
+            .ToList();
+
+    private static Dictionary<string, object?>? RoomRef(Func<Element?> read)
+    {
+        try
+        {
+            var room = read();
+            return room is null
+                ? null
+                : new Dictionary<string, object?>
+                {
+                    ["uniqueId"] = room.UniqueId,
+                    ["elementId"] = IdValue(room.Id),
+                    ["name"] = room.Name,
+                };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static double? LengthMm(Element? element, BuiltInParameter bip)
+    {
+        try
+        {
+            var p = element?.get_Parameter(bip);
+            return p is not null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0
+                ? FeetToMillimetres(p.AsDouble())
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static Dictionary<string, double>? LocationPoint(Element element)
     {
         try
