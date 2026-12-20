@@ -39,7 +39,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | Space graph: which rooms each door, stair and open passage joins; routes | Working, with tests. Checked against a hand-read reference of one storey of one sample |
 | Building services: what is joined to what at the ports; which valves shut an object off | Working, with tests. Read from the model's ports; not checked against a building |
 | Structure: what rests on what | A first version from bounding boxes, with tests. Crude: it credits every wall that reaches a slab as a support |
-| Revit exports to dataset | Working, with tests, on the exports of one building. Which rooms a door joins needs an export with Revit's From Room and To Room; the add-in code that writes them has not been built or run yet |
+| Revit exports to dataset | Working, with tests, on the exports of one building. Which rooms a door joins needs an export with Revit's From Room and To Room; the add-in code that writes them builds against Revit 2027 and has not been run in Revit yet |
 | Physical properties; simulation scenes | Planned |
 
 Two things to know before you start:
