@@ -9,7 +9,7 @@ import pytest
 from luxdata.cli import main
 from luxdata.dataset import read
 from luxdata.openings import leaves_of, opening_of
-from luxdata.scene import SceneError, find_blender, split_door, swing, touches_box
+from luxdata.scene import SceneError, find_blender, split_door, swing, touches_box, with_gap
 from tests_shapes import HANDLE_HIGH, mesh, placed
 
 # A door 0.9 m wide: two jambs and a head as one hollow solid, a leaf flush with the +Y face, and its handle.
@@ -52,6 +52,16 @@ def test_a_disputed_door_stays_whole():
     verts, faces, items = door_mesh()
     disputed = opening_of("SINGLE_SWING_RIGHT", "x", verts, faces, placed(), items)
     assert split_door(door_entity(disputed), verts, faces, items, placed())[0]["result"] == "fixed_opening_disputed"
+
+
+@pytest.mark.parametrize("angle", [0, 35])
+def test_a_leaf_gets_a_gap_at_its_edges_and_keeps_its_thickness(angle):
+    matrix = placed(angle, (3, 4, 5))
+    verts, faces = mesh(LEAF, ((2, 0, 0), (3, 1, 1)))
+    inset = with_gap(verts @ matrix[:3, :3].T + matrix[:3, 3], faces[:12], matrix[:3, :3])
+    local = (inset - matrix[:3, 3]) @ matrix[:3, :3]
+    assert numpy.allclose(local[:8].min(0), [0.055, 0.10, 0.005]) and numpy.allclose(local[:8].max(0), [0.845, 0.15, 2.045])
+    assert numpy.allclose(local[8:], verts[8:])  # nothing but the leaf
 
 
 def test_touching_is_not_overlapping():
@@ -149,6 +159,7 @@ def test_a_storey_becomes_a_scene(tmp_path, capsys):
         assert f'luxdata:entityId = "{entity["entity_id"]}"' in text
     assert 'upAxis = "Z"' in text and "metersPerUnit = 1" in text
     assert "physics:upperLimit = 90" in text and 'luxdata:upperLimitSource = "assumed"' in text
+    assert "double luxdata:assumedGap = 0.005" in text and report["assumed"]["leaf_gap_m"] == 0.005
     assert str(tmp_path) not in text
 
 

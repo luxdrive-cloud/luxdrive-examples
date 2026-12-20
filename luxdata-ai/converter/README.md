@@ -134,7 +134,9 @@ made from is refused. It needs [Blender](https://www.blender.org), whose USD lib
   how far it gets and what stops it. A leaf drawn partly inside its own closed frame is marked `drawn_into_own_frame`;
   the two do not collide in the scene.
 - **Assumed, and marked so in the scene and the report:** the density of a leaf (500 kg/m3), because a simulator needs a
-  mass and models give none, and the opening angle of 90 degrees. Friction is not set. Do not judge forces or safety by these.
+  mass and models give none; the opening angle of 90 degrees; and a gap of 5 mm at the sides, top and bottom of a leaf.
+  Models draw a leaf touching the floor and the leaf beside it, and a simulator then holds it shut. Friction is not set. Do
+  not judge forces, clear widths or safety by these.
 
 Exit code 1 means the file was written and its own checks found a problem: an object missing or written twice, a hinge
 whose two sides do not meet, or anything OpenUSD's validators report.
@@ -147,8 +149,8 @@ Measured on 2026-12-21:
 | Digital Hub, E01, with its three services models | 1,978 | 23 | 2, opening disputed | 0 | 0 |
 | Fantasy Office Building 1, EG, architecture | 883 | 14 in 12 doors | 4, opening disputed | 0 | 0 |
 
-As a control, the 37 leaves of the two architectural scenes were swung the wrong way: every one ran into its own frame. The scenes have not been run
-in a physics simulator yet.
+As a control, the 37 leaves of the two architectural scenes were swung the wrong way: every one ran into its own frame.
+In [MuJoCo](../simulation) all 37 open fully and shut again.
 
 ## Shutting off a part of the services
 

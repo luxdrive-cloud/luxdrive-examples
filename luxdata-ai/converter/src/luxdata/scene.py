@@ -29,6 +29,9 @@ SWING_STEP_DEG = 5
 CONTACT_M = 0.005
 #: A simulator needs a mass and models give none. With this, a 1.0 x 2.0 m leaf 45 mm thick weighs about 45 kg.
 ASSUMED_LEAF_DENSITY = 500.0
+#: Models draw a leaf touching the floor and the other leaf, and a simulator then holds it shut. This is taken off each
+#: edge of the leaf: as much as the sweep below overlooks, so that what it calls clear is clear in the scene too.
+ASSUMED_LEAF_GAP_M = CONTACT_M
 
 
 class SceneError(Exception):
@@ -85,7 +88,8 @@ def collect(dataset: dict, storey_id: str, files: list[Path]) -> tuple[list[dict
                     fixed &= ~leaf["mask"]
             parts.append(_part(entity, verts, faces[fixed], verts[faces[fixed]].reshape(-1, 3).min(axis=0) if fixed.any() else verts.min(axis=0)))
             for index, leaf in enumerate(moving):
-                parts.append({**_part(entity, verts, faces[leaf["mask"]], leaf["pivot"]), "leaf": index,
+                inset = with_gap(verts, faces[leaf["mask"]], leaf["axes"])
+                parts.append({**_part(entity, inset, faces[leaf["mask"]], leaf["pivot"]), "leaf": index,
                               "joint": leaf["joint"], "box": leaf["box"], "axes": leaf["axes"]})
     parts.sort(key=lambda p: (p["class"], p["entity_id"], p.get("leaf", -1)))
     _name(parts)
@@ -103,6 +107,7 @@ def collect(dataset: dict, storey_id: str, files: list[Path]) -> tuple[list[dict
         "doors_by_result": dict(sorted(Counter(d["result"] for d in doors).items())),
         "assumed": {
             "leaf_density_kg_m3": ASSUMED_LEAF_DENSITY if leaves else None,
+            "leaf_gap_m": ASSUMED_LEAF_GAP_M if leaves else None,
             "leaves_with_assumed_mass": len(leaves),
             "leaves_with_assumed_opening_angle": sum(
                 1 for p in leaves if p["joint"]["upper_rad"]["value_source"] == "assumed"),
@@ -139,6 +144,18 @@ def split_door(entity: dict, verts, faces, items, placement) -> tuple[dict, list
         moving.append({"mask": leaf.faces, "joint": joint, "pivot": pivot, "axes": placement[:3, :3],
                        "box": (leaf.low - at, leaf.high - at)})
     return record, moving
+
+
+def with_gap(verts, faces, axes) -> numpy.ndarray:
+    """The points with those of one leaf drawn in by the gap at its sides, top and bottom; its thickness stays."""
+    used = numpy.unique(faces)
+    local = verts[used] @ axes
+    low, high = local.min(axis=0), local.max(axis=0)
+    scale = 1 - 2 * numpy.array([ASSUMED_LEAF_GAP_M, 0.0, ASSUMED_LEAF_GAP_M]) / (high - low)
+    centre = (low + high) / 2
+    inset = verts.copy()
+    inset[used] = ((local - centre) * scale + centre) @ axes.T
+    return inset
 
 
 def _name(parts: list[dict]) -> None:
@@ -230,7 +247,8 @@ def save_package(parts: list[dict], title: str, path: Path) -> None:
             record["joint"] = {"axis": joint["axis"]["value"], "lower_rad": joint["lower_rad"]["value"],
                                "upper_rad": joint["upper_rad"]["value"], "upper_source": joint["upper_rad"]["value_source"]}
         records.append(record)
-    info = {"title": title, "generator": f"luxdata {__version__}", "leaf_density": ASSUMED_LEAF_DENSITY, "parts": records}
+    info = {"title": title, "generator": f"luxdata {__version__}", "leaf_density": ASSUMED_LEAF_DENSITY,
+            "leaf_gap": ASSUMED_LEAF_GAP_M, "parts": records}
     with path.open("wb") as handle:
         numpy.savez(handle, info=numpy.array(json.dumps(info, ensure_ascii=False)), **arrays)
 

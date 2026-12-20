@@ -43,7 +43,7 @@ def write(package: Path, output: Path) -> dict:
         origin = Gf.Vec3d(*part["origin"])
         points, faces = data[f"p{index}"], data[f"f{index}"]
         if "leaf" in part:
-            _leaf(stage, path, origins[path], origin, part, points, faces, info["leaf_density"])
+            _leaf(stage, path, origins[path], origin, part, points, faces, info)
             continue
         origins[path] = origin
         prim = UsdGeom.Xform.Define(stage, path)
@@ -76,14 +76,15 @@ def _mesh(stage, path, points, faces, kind, approximation):
     UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr(approximation)
 
 
-def _leaf(stage, door, door_origin, pivot, part, points, faces, density):
+def _leaf(stage, door, door_origin, pivot, part, points, faces, info):
     """A body of its own, its origin on the hinge, joined to the door by a revolute joint."""
     path = f"{door}/Leaf{part['leaf']}"
     body = UsdGeom.Xform.Define(stage, path)
     body.AddTranslateOp().Set(pivot - door_origin)
     UsdPhysics.RigidBodyAPI.Apply(body.GetPrim())
-    UsdPhysics.MassAPI.Apply(body.GetPrim()).CreateDensityAttr(density)
+    UsdPhysics.MassAPI.Apply(body.GetPrim()).CreateDensityAttr(info["leaf_density"])
     body.GetPrim().CreateAttribute("luxdata:densitySource", Sdf.ValueTypeNames.Token, custom=True).Set("assumed")
+    body.GetPrim().CreateAttribute("luxdata:assumedGap", Sdf.ValueTypeNames.Double, custom=True).Set(info["leaf_gap"])
     _mesh(stage, f"{path}/Shape", points, faces, part["class"], UsdPhysics.Tokens.convexHull)
 
     joint = UsdPhysics.RevoluteJoint.Define(stage, f"{door}/Hinge{part['leaf']}")
