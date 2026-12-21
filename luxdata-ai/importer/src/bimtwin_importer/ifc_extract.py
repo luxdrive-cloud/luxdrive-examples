@@ -123,10 +123,35 @@ def meshes(document: Document, entities) -> dict[int, tuple]:
             faces = numpy.asarray(shape.geometry.faces, dtype=numpy.uint32).reshape(-1, 3)
             normals = numpy.asarray(shape.geometry.normals, dtype=numpy.float64).reshape(-1, 3)
             if len(faces):
-                out[shape.id] = (verts, faces, normals if len(normals) == len(verts) else None)
+                used = sorted(set(int(i) for i in shape.geometry.material_ids if i >= 0))
+                styles = [_style(document, shape.geometry.materials[i]) for i in used]
+                out[shape.id] = (verts, faces, normals if len(normals) == len(verts) else None,
+                                 [m for m in styles if m is not None])
             if not iterator.next():
                 break
     return out
+
+
+def _style(document: "Document", material) -> dict | None:
+    """One surface style as the Revit extract's material table has it: id, name, colour 0-255, transparency 0-100."""
+    name = getattr(material, "name", "") or ""
+    try:
+        step = int(name.rsplit("-", 1)[1])
+    except (IndexError, ValueError):
+        return None
+    label = name
+    try:
+        owners = [o for o in document.ifc.get_inverse(document.ifc.by_id(step)) if o.is_a("IfcSurfaceStyle")]
+        if owners and owners[0].Name:
+            label = owners[0].Name
+    except RuntimeError:
+        pass
+    diffuse = material.diffuse
+    rgb = [diffuse.r(), diffuse.g(), diffuse.b()] if hasattr(diffuse, "r") else list(diffuse)
+    transparency = float(getattr(material, "transparency", 0.0) or 0.0)
+    return {"id": document.number * ID_STRIDE + step, "name": label, "class": "IfcSurfaceStyle",
+            "color": {"r": round(rgb[0] * 255), "g": round(rgb[1] * 255), "b": round(rgb[2] * 255)},
+            "transparency": round(transparency * 100)}
 
 
 def _box(verts) -> tuple[dict, dict]:
@@ -212,6 +237,7 @@ def extract(documents: list[Document], title: str, with_edges: bool,
     import ifcopenshell.util.system as system_util
     assets, edges, systems, all_meshes = [], [], [], {}
     excluded = Counter()
+    material_table: dict[int, dict] = {}
     with_connectors = connected = open_ports = 0
     for document in documents:
         groups = _groups(document)
@@ -220,6 +246,10 @@ def extract(documents: list[Document], title: str, with_edges: bool,
         for entity in document.elements:
             mesh = found.get(entity.id())
             asset = _asset(document, entity, mesh, groups)
+            if mesh is not None:
+                for style in mesh[3]:
+                    material_table[style["id"]] = style
+                asset["materialIds"] = [style["id"] for style in mesh[3]]
             category = source_category(asset["parameters"])
             if category in exclude_categories:
                 excluded[category] += 1
@@ -275,6 +305,9 @@ def extract(documents: list[Document], title: str, with_edges: bool,
         "systems": systems,
         "assets": assets,
         "edges": edges,
+        # The surface styles the elements' geometry wears, shaped like the add-in's material table, so that build
+        # gives the viewer its material palette and finds the glazing (transparency > 0).
+        "materials": sorted(material_table.values(), key=lambda m: m["id"]),
         "quality": {
             "assetsExported": len(assets),
             "elementsWithConnectors": with_connectors,
@@ -393,8 +426,11 @@ def geometry_sets(out: Path, prefix: str, payload: dict, found: dict, table: lis
         key = (asset["elementId"] // ID_STRIDE, asset["elementId"] % ID_STRIDE)
         if key not in found:
             continue
-        verts, faces, normals = found[key]
-        z_mm = float(sorted(verts[:, 2])[len(verts) // 2]) * 1000.0  # the vertices' median height: the band it stands in
+        verts, faces, normals = found[key][:3]
+        # The middle of its height decides the band. Not the vertices' median: a wall's vertices all lie on its bottom
+        # or its top edge, and the median landed on the top one, which is the next storey's floor - every wall of a
+        # storey was drawn with the storey above (seen in the viewer as rooms without walls).
+        z_mm = float(verts[:, 2].min() + verts[:, 2].max()) / 2 * 1000.0
         extras = {"name": asset["name"], "elementId": asset["elementId"], "uniqueId": asset["uniqueId"],
                   "IfcGUID": asset["uniqueId"], "IfcClass": asset["builtInCategory"]}
         if asset.get("level"):

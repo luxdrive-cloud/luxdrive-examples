@@ -33,6 +33,11 @@ GLAZING_CATEGORIES: frozenset[str] = frozenset({
     "OST_Windows",
     "OST_CurtainWallPanels",
     "OST_Doors",
+    # The same from an IFC model (bimtwin_importer from-ifc puts the IFC class in builtInCategory); curtain-wall
+    # panels are IfcPlate there, and IfcMember is the mullion, deliberately absent as above.
+    "IfcWindow",
+    "IfcDoor",
+    "IfcPlate",
 })
 
 

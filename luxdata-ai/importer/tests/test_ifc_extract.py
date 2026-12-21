@@ -165,3 +165,34 @@ def test_source_category_is_read_from_the_authoring_tools_property():
     assert X.source_category({"Sonstige.Kategorie": "Parkplatz", "IfcGUID": "x"}) == "Parkplatz"
     assert X.source_category({"Other.Category": "Planting"}) == "Planting"
     assert X.source_category({"Pset_X.Reference": "Kategorie"}) is None
+
+
+def test_ifc_windows_doors_and_panels_can_be_glazing():
+    from bimtwin_importer import glazing
+    assets = [{"elementId": 1, "builtInCategory": "IfcWindow", "materialIds": [10, 11]},
+              {"elementId": 2, "builtInCategory": "IfcWall", "materialIds": [11]},
+              {"elementId": 3, "builtInCategory": "IfcPlate", "materialIds": [11]}]
+    table = [{"id": 10, "color": {"r": 244, "g": 244, "b": 244}, "transparency": 0},
+             {"id": 11, "color": {"r": 218, "g": 227, "b": 224}, "transparency": 85}]
+    # A wall wearing a transparent material is still a wall; the category gates, the material answers.
+    assert glazing.find(assets, table)["elementIds"] == [1, 3]
+
+
+@needs_sample
+def test_walls_are_drawn_with_their_own_storey():
+    # A wall's vertices lie on its bottom and top edges; banding by their median put every wall one storey up,
+    # and the viewer showed rooms without walls. Each storey's file must hold most of its own storey's walls.
+    arc = json.loads((SAMPLE_OUT / "extract" / "arc.json").read_text(encoding="utf-8"))
+    for band in ("B01_OKRD", "E00_OKRD", "E01_OKRD"):
+        gltf, _ = _read_glb(SAMPLE_OUT / "geometry" / f"arc{band.lower()}.glb")
+        drawn = {n["extras"]["elementId"] for n in gltf["nodes"] if n["extras"].get("IfcClass") == "IfcWall"}
+        own = {a["elementId"] for a in arc["assets"] if a["category"] == "Wall" and a["level"] == band}
+        assert len(drawn & own) >= 0.75 * len(own), band
+
+
+@needs_sample
+def test_sample_carries_materials_for_colour_and_glass():
+    viewer = json.loads((SAMPLE_OUT / "twin" / "viewer_model.json").read_text(encoding="utf-8"))
+    arc = viewer["models"]["context"]["ARC"]
+    assert arc["materials"]["elementsColoured"] > 400
+    assert arc["glazing"]["count"] > 40
