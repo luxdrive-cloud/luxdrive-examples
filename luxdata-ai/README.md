@@ -47,6 +47,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | Bulk rendering of the samples on a rented GPU ([`bulk/`](bulk/)) | Done once: 3,000 views for US$1.53 |
 | Comparison with a real laser scan ([`field/`](field/)) | One storey of one laboratory, against a model of the place as it is |
 | Furniture put into a scene at random (`luxdata furnish`) | Working, with tests. In the scanned laboratory it brings how much stands in the way, and how far a lidar reaches, close to the scan; sizes are assumed |
+| A dataset with its scenes and runs as one package (`luxdata package`), published to a LUXDrive project (`publish-package`) | Working, with tests. Web Admin > CAFM > Robot datasets lists and downloads it |
 
 Two things to know before you start:
 
@@ -81,6 +82,17 @@ python -m bimtwin_importer publish ..\data --project "My project"
 
 It uploads the files the viewer loads into the project's `.twin/_fm/` folder through the content API. Running it again
 sends only the files that changed, as new versions.
+
+A dataset with its scenes and robot runs goes to the project the same way, as one package that Web Admin > CAFM >
+Robot datasets lists for download:
+
+```powershell
+python -m bimtwin_importer publish-package ..\converter\out\e01-package --project "My project" --dry-run
+python -m bimtwin_importer publish-package ..\converter\out\e01-package --project "My project"
+```
+
+It uploads into `.twin/_luxdata/<package id>/`, checks every file against the package's `package.json` first, and sends
+`package.json` last. The package is made by `luxdata package` (see [converter/README.md](converter/README.md#one-package-to-publish)).
 
 The worker needs Blender: set `BW_BLENDER_EXE` to your `blender.exe` (see `blender-worker/.env.example`). The add-in
 needs Revit 2027 and its API assemblies, which come with Revit and are not in this repository.

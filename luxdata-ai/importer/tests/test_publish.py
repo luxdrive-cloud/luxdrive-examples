@@ -241,3 +241,63 @@ def test_the_idempotency_key_is_ascii_for_a_korean_name():
     key = pub.document_key("p" * 36, "f" * 36, "공장 1층.glb")
     assert key.isascii() and len(key) <= 128
     assert key == pub.document_key("p" * 36, "f" * 36, "공장 1층.glb")
+
+
+# ---- LUXData packages into .twin/_luxdata/<id> ----------------------------------------
+
+
+@pytest.fixture
+def package(tmp_path):
+    folder = tmp_path / "pkg"
+    files = {"dataset/dataset.json": b'{"dataset_id": "d"}', "scenes/e01.usdc": b"PXR-USDC",
+             "runs/ep/frames/00000.npz": b"npz"}
+    entries = []
+    for path, content in files.items():
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).write_bytes(content)
+        entries.append({"path": path, "role": "x", "size": len(content), "sha256": hashlib.sha256(content).hexdigest()})
+    (folder / "package.json").write_text(json.dumps(
+        {"format": "luxdata-package", "package_id": "test-e01", "files": entries}))
+    return folder
+
+
+def test_a_package_goes_into_its_own_folder_at_every_depth_with_the_manifest_last(package):
+    package_id, files = pub.plan_package(package)
+    assert package_id == "test-e01"
+    assert [f.path for f in files][-1] == "package.json"
+    server = Server()
+    c = client(server)
+    result = pub.publish(c, pub.find_project(c, "Test"), files, target=f"{pub.PACKAGES_FOLDER}/{package_id}")
+    assert result.uploaded[-1] == "package.json"
+    assert set(server.tree()) == {
+        ".twin/_luxdata/test-e01/package.json", ".twin/_luxdata/test-e01/dataset/dataset.json",
+        ".twin/_luxdata/test-e01/scenes/e01.usdc", ".twin/_luxdata/test-e01/runs/ep/frames/00000.npz"}
+
+
+def test_a_package_file_changed_after_packaging_is_refused(package):
+    (package / "scenes" / "e01.usdc").write_bytes(b"edited")
+    with pytest.raises(pub.PublishError, match="scenes/e01.usdc is not the file the manifest lists"):
+        pub.plan_package(package)
+
+
+def test_a_package_file_that_is_missing_is_refused(package):
+    (package / "dataset" / "dataset.json").unlink()
+    with pytest.raises(pub.PublishError, match="dataset/dataset.json is missing"):
+        pub.plan_package(package)
+
+
+@pytest.mark.parametrize("path", ["../x", "a//b", "C:/x", "package.json", "a\\b"])
+def test_a_package_path_outside_its_folder_is_refused(package, path):
+    manifest = json.loads((package / "package.json").read_text())
+    manifest["files"].append({"path": path, "size": 1, "sha256": "0"})
+    (package / "package.json").write_text(json.dumps(manifest))
+    with pytest.raises(pub.PublishError, match="outside the package"):
+        pub.plan_package(package)
+
+
+@pytest.mark.parametrize("changes", [{"format": "other"}, {"package_id": "../up"}, {"files": []}])
+def test_a_manifest_that_is_not_a_package_is_refused(package, changes):
+    manifest = json.loads((package / "package.json").read_text())
+    (package / "package.json").write_text(json.dumps({**manifest, **changes}))
+    with pytest.raises(pub.PublishError):
+        pub.plan_package(package)

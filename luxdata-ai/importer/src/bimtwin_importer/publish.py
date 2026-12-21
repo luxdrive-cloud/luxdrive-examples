@@ -26,6 +26,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -37,11 +38,15 @@ from typing import Callable
 
 DEFAULT_SERVER = "https://app.luxdrive.cloud"
 TARGET_FOLDER = ".twin/_fm"
+#: LUXData packages (`luxdata package`), one sub-folder each, listed by Web Admin > CAFM > Robot datasets.
+PACKAGES_FOLDER = ".twin/_luxdata"
+PACKAGE_MANIFEST = "package.json"
+PACKAGE_FORMAT = "luxdata-package"
 BUNDLE = "twin/viewer_model.json"
 ROOMS = "twin/rooms_model.json"
 PART_SIZE = 8 * 1024 * 1024
 TIMEOUT_S = 120
-MIME_TYPES = {".glb": "model/gltf-binary", ".json": "application/json"}
+MIME_TYPES = {".glb": "model/gltf-binary", ".json": "application/json", ".jsonl": "application/x-ndjson"}
 
 #: (method, url, headers, body) -> (status, headers with lower-case names, body)
 Transport = Callable[[str, str, dict, "bytes | None"], "tuple[int, dict, bytes]"]
@@ -133,6 +138,43 @@ def _inside(url: str) -> str:
         raise PublishError(f"the bundle names a file outside its folder: {url}")
     return path
 
+
+
+def plan_package(folder: Path) -> tuple[str, list[PlannedFile]]:
+    """A package `luxdata package` wrote: its id and its files, package.json last.
+
+    Every file the manifest lists must be there with the size and SHA-256 it lists, and nothing else is sent: a
+    reader who downloads the package gets exactly what package.json promises. The manifest goes last, so a page
+    that lists packages during a first publish does not show one with files missing.
+    """
+    manifest_file = folder / PACKAGE_MANIFEST
+    if not manifest_file.is_file():
+        raise PublishError(f"no {PACKAGE_MANIFEST} under {folder} - run 'luxdata package' first")
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if manifest.get("format") != PACKAGE_FORMAT:
+        raise PublishError(f"{PACKAGE_MANIFEST} is not a {PACKAGE_FORMAT} manifest")
+    package_id = manifest.get("package_id") or ""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", package_id):
+        raise PublishError(f"'{package_id}' is not a package id")
+    planned, problems = [], []
+    for entry in manifest.get("files") or []:
+        path = entry.get("path") or ""
+        parts = path.split("/")
+        if any(part in ("", ".", "..") for part in parts) or "\\" in path or ":" in path or path == PACKAGE_MANIFEST:
+            raise PublishError(f"the manifest names a file outside the package: {path}")
+        local = folder / path
+        if not local.is_file():
+            problems.append(f"{path} is missing")
+        elif local.stat().st_size != entry.get("size") or _sha256(local) != entry.get("sha256"):
+            problems.append(f"{path} is not the file the manifest lists")
+        else:
+            planned.append(PlannedFile(path, local, entry["size"]))
+    if problems:
+        raise PublishError("; ".join(problems))
+    if not planned:
+        raise PublishError(f"{PACKAGE_MANIFEST} lists no files")
+    planned.append(PlannedFile(PACKAGE_MANIFEST, manifest_file, manifest_file.stat().st_size))
+    return package_id, planned
 
 # ---- the content API -------------------------------------------------------------------
 
@@ -248,15 +290,16 @@ class Result:
 
 
 def publish(client: Client, project: dict, files: list[PlannedFile],
-            log: Callable[[str], None] = lambda text: None) -> Result:
+            log: Callable[[str], None] = lambda text: None, target: str = TARGET_FOLDER) -> Result:
+    """Each file into `target` (a path from the project root) at its own path, creating folders on the way."""
     result = Result([], [])
     try:
         user_id = client.call("GetMe", "GET", "/api/v1/me")["userId"]
         root = client.call("GetProjectRoot", "GET", f"/api/v1/projects/{_quote(project['projectId'])}/root")["rootNodeId"]
-        bundle_folder = _ensure_path(client, project, root, TARGET_FOLDER)
-        folders: dict[str, str] = {}
+        bundle_folder = _ensure_path(client, project, root, target)
+        folders: dict[str, str] = {"": bundle_folder}
         for file in files:
-            folder, name = file.path.split("/")
+            folder, _, name = file.path.rpartition("/")
             if folder not in folders:
                 folders[folder] = _ensure_path(client, project, bundle_folder, folder)
             sent = _publish_file(client, project, folders[folder], file, name, user_id)

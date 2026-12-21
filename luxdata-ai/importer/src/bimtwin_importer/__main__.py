@@ -4,6 +4,7 @@
     python -m bimtwin_importer isolate <twin_model.json> --tag 1F-V-003
     python -m bimtwin_importer impact <twin_model.json> --tag 1F-CH-001
     python -m bimtwin_importer publish <data folder> --project <name or id>
+    python -m bimtwin_importer publish-package <package folder> --project <name or id>
 """
 
 from __future__ import annotations
@@ -204,6 +205,29 @@ def cmd_publish(args: argparse.Namespace) -> int:
             _out("dry run: nothing was sent")
             return 0
         result = publish_mod.publish(client, project, files, _out)
+    except publish_mod.PublishError as problem:
+        raise SystemExit(f"not published: {problem}")
+    _out(f"published: {len(result.uploaded)} uploaded, {len(result.unchanged)} unchanged")
+    return 0
+
+
+def cmd_publish_package(args: argparse.Namespace) -> int:
+    from . import publish as publish_mod
+
+    try:
+        package_id, files = publish_mod.plan_package(args.package)
+        target = f"{publish_mod.PACKAGES_FOLDER}/{package_id}"
+        total_mb = sum(file.size for file in files) / 1024 / 1024
+        _out(f"{len(files)} files, {total_mb:,.1f} MB -> {target}/")
+        client = publish_mod.Client(args.server, os.environ.get("LUXDRIVE_TOKEN", ""))
+        project = publish_mod.find_project(client, args.project)
+        _out(f"project: {project['name']}  ({project['projectId']})  on {args.server}")
+        if args.dry_run:
+            for file in files:
+                _out(f"  {file.path}  ({file.size / 1024:,.0f} KB)")
+            _out("dry run: nothing was sent")
+            return 0
+        result = publish_mod.publish(client, project, files, _out, target=target)
     except publish_mod.PublishError as problem:
         raise SystemExit(f"not published: {problem}")
     _out(f"published: {len(result.uploaded)} uploaded, {len(result.unchanged)} unchanged")
@@ -428,6 +452,18 @@ def main(argv: list[str] | None = None) -> int:
     p_pub.add_argument("--dry-run", action="store_true",
                        help="check the files, the token and the project; send nothing")
     p_pub.set_defaults(func=cmd_publish)
+
+    p_pkg = sub.add_parser(
+        "publish-package",
+        help="upload a package 'luxdata package' wrote into a LUXDrive project's .twin/_luxdata/<id> folder, "
+             "where CAFM > Robot datasets lists it. The token comes from LUXDRIVE_TOKEN.",
+    )
+    p_pkg.add_argument("package", type=Path, help="the package folder holding package.json")
+    p_pkg.add_argument("--project", required=True, help="project id, or its exact name")
+    p_pkg.add_argument("--server", default="https://app.luxdrive.cloud")
+    p_pkg.add_argument("--dry-run", action="store_true",
+                       help="check the files, the token and the project; send nothing")
+    p_pkg.set_defaults(func=cmd_publish_package)
 
     args = parser.parse_args(argv)
     return args.func(args)

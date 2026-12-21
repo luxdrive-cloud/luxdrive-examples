@@ -273,6 +273,23 @@ cannot reach in the bare storey either, such as behind a column: with furniture,
 corners are drawn more often. No furnished storey has a part cut off that the bare one has joined. The one collision is the
 robot's steering: it came 2 mm closer to a chair than its radius.
 
+## One package to publish
+
+```powershell
+luxdata package out\digital-hub -o out\e01-package --id digital-hub-e01 --scene e01.usdc --scene e01-furnished-0.usdc --runs out\e01-runs
+```
+
+writes one folder: `dataset/` (the dataset folder), `scenes/` (each scene with the `.report.json` its command wrote
+beside it) and `runs/` (each folder `run-episodes` wrote), plus `package.json`. The manifest lists every file with its
+size and SHA-256, and says what a reader needs before downloading: the dataset's id, specification version and record
+counts, each source's license as the dataset recorded it (`null` when none was given to `convert-ifc`), and for each
+scene and run its storey, object or furniture count, seed and number of runs and frames.
+
+Nothing is converted. The command refuses, and writes nothing, when the dataset has errors, a scene or a run was made
+from another dataset, a scene has no report beside it (the report counts the assumed values), two parts would land on
+the same file, or the output folder is not empty. The importer's `publish-package` command uploads the folder into a
+LUXDrive project (see the [top README](../README.md#running-it)).
+
 ## Shutting off a part of the services
 
 ```powershell
@@ -415,7 +432,7 @@ merge of two source files with different units, the validator's errors and warni
 the specification is the converter's, the space graph on shapes small enough to check by hand (doors in
 straight and turned walls, outside doors, stairs, open and partitioned edges, routes), support relations on boxes,
 port connections and isolation on a small network, door hinges on boxes, the camera's axes on known points, the robot on floors and walls made of boxes,
-furniture that keeps clear of walls, doors and ways on boxes,
+furniture that keeps clear of walls, doors and ways on boxes, packages and what they refuse,
 and a scene, furniture, views and runs of a one-door storey made by a real Blender (skipped when there is none).
 
 ## Layout
@@ -430,6 +447,7 @@ and a scene, furniture, views and runs of a one-door storey made by a real Blend
 | `src/luxdata/openings.py` | Where a door is hinged, checked against its handle; which of its solids is the leaf |
 | `src/luxdata/plan.py` | The SVG plan of a storey |
 | `src/luxdata/furnish.py`, `furnish_writer.py` | Furniture put into a scene at random, and its writer inside Blender |
+| `src/luxdata/package.py` | One folder with a dataset, its scenes and runs, and the manifest listing every file |
 | `src/luxdata/reference.py` | Comparison with a reference graph |
 | `src/luxdata/structure.py` | What rests on what, from the boxes |
 | `src/luxdata/services.py` | The services network read back from a dataset; which valves shut an object off |

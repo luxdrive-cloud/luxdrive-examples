@@ -9,6 +9,7 @@
     luxdata render-views out/digital-hub E01_OKRD e01.usdc -o out/e01-views
     luxdata run-episodes out/digital-hub E01_OKRD e01.usdc -o out/e01-runs
     luxdata furnish out/digital-hub E01_OKRD e01.usdc -o e01-furnished-0.usdc --seed 0
+    luxdata package out/digital-hub -o out/e01-package --id digital-hub-e01 --scene e01.usdc --runs out/e01-runs
     luxdata isolate out/digital-hub ifc:<a radiator's id>
     luxdata supports out/digital-hub ifc:<a slab's id>
 
@@ -115,6 +116,23 @@ def _validate(args: argparse.Namespace) -> int:
     for problem in result["first_errors"][:10]:
         print(f"  error {problem['code']} at {problem['where']}: {problem['message']}")
     return 0 if result["ok"] else 1
+
+
+def _package(args: argparse.Namespace) -> int:
+    from .package import PackageError, write
+
+    try:
+        manifest = write(Path(args.output), args.id, args.name, Path(args.folder),
+                         [Path(scene) for scene in args.scene], [Path(run) for run in args.runs])
+    except PackageError as problem:
+        print(f"luxdata: not packaged: {problem}", file=sys.stderr)
+        return 2
+    print(f"{manifest['package_id']}: {len(manifest['files'])} files, {manifest['total_bytes'] / 1024 / 1024:,.1f} MB "
+          f"({len(manifest['scenes'])} scenes, {len(manifest['runs'])} runs) -> {args.output}")
+    unlicensed = [s["source_id"] for s in manifest["dataset"]["sources"] if not s.get("license")]
+    if unlicensed:
+        print(f"  no license recorded for: {', '.join(unlicensed)} (convert with --license to record it)")
+    return 0
 
 
 def _find_space(dataset: dict, text: str, kinds: tuple[str, ...]) -> dict | None:
@@ -601,6 +619,15 @@ def main(argv: list[str] | None = None) -> int:
     furniture.add_argument("--radius", type=float, default=0.25, help="the robot whose ways stay open, in metres (default 0.25)")
     furniture.add_argument("--blender", help="Blender (default: BW_BLENDER_EXE, then the PATH)")
     furniture.set_defaults(run=_furnish)
+
+    bundle = commands.add_parser("package", help="one folder with a dataset, its scenes and its runs, ready to publish")
+    bundle.add_argument("folder", help="the dataset folder")
+    bundle.add_argument("-o", "--output", required=True, help="the folder to write (new or empty)")
+    bundle.add_argument("--id", required=True, help="the package id: lower-case letters, digits and '-'")
+    bundle.add_argument("--name", help="a readable name (default: the dataset's)")
+    bundle.add_argument("--scene", action="append", default=[], help="a scene of this dataset; its .report.json must be beside it")
+    bundle.add_argument("--runs", action="append", default=[], help="a folder run-episodes wrote for this dataset")
+    bundle.set_defaults(run=_package)
 
     args = parser.parse_args(argv)
     return args.run(args)
