@@ -26,4 +26,4 @@ the rooms passed and the result of every run. Runs without a path have no frames
 Checked on 2026-12-21 with LeRobot 0.7.1 and PyTorch 2.15 on Python 3.14: 44 runs with 21,446 frames of Digital Hub and 6 runs
 with 747 frames of Fantasy Office Building 1 read back unchanged. Changing one value by 0.0001 in the runs is caught.
 
-There are no pictures in these runs, and no policy has been trained on them yet.
+There are no pictures in these runs. [`policy/`](../policy/) trains a driving policy on them, in the robot's own frame.
