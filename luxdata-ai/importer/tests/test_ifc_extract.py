@@ -196,3 +196,10 @@ def test_sample_carries_materials_for_colour_and_glass():
     arc = viewer["models"]["context"]["ARC"]
     assert arc["materials"]["elementsColoured"] > 400
     assert arc["glazing"]["count"] > 40
+
+
+def test_doors_are_listed_by_category_whatever_they_are_made_of():
+    from bimtwin_importer import glazing
+    assets = [{"elementId": 5, "builtInCategory": "IfcDoor"}, {"elementId": 2, "builtInCategory": "OST_Doors"},
+              {"elementId": 3, "builtInCategory": "IfcWindow"}]
+    assert glazing.doors(assets) == {"elementIds": [2, 5], "count": 2}

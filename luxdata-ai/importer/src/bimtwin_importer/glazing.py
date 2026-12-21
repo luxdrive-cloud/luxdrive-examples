@@ -128,3 +128,17 @@ NOTE_EMPTY = (
     "재질 표는 있으나 유리로 판정된 요소가 없습니다. 추출 범위에 창·커튼월이 "
     "없거나, 이 문서의 재질이 전부 불투명합니다."
 )
+
+
+DOOR_CATEGORIES: frozenset[str] = frozenset({"OST_Doors", "IfcDoor"})
+
+
+def doors(assets: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """The document's doors, so the viewer can paint them as doors.
+
+    A door is told by its category alone, whatever it is made of: the viewer draws a door in one door colour even
+    when it has a glass panel, so that a corridor reads as walls with doors in them rather than walls with holes.
+    """
+    ids = sorted(int(a["elementId"]) for a in assets
+                 if a.get("builtInCategory") in DOOR_CATEGORIES and a.get("elementId") is not None)
+    return {"elementIds": ids, "count": len(ids)}

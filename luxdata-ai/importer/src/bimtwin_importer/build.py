@@ -1075,6 +1075,7 @@ def build(
             "glazing": glazing.find(
                 payload.get("assets", []), payload.get("materials")
             ),
+            "doors": glazing.doors(payload.get("assets", [])),
             # The palette the viewer paints reference geometry with, when the
             # reader asks for material colour instead of discipline colour.
             "materials": materials_mod.build(
