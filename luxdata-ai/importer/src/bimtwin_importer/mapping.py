@@ -35,7 +35,7 @@ DEFAULT_MAPPING = Path(__file__).resolve().parents[2] / "mapping" / "office_mapp
 # A code missing from this list sorts last silently, so
 # `test_mapping_vocabulary.py` asserts the list covers every code the mapping
 # mints, and pins the ERV case above.
-SYSTEM_PRIORITY = ["HYD", "EA", "SA", "RA", "DCW", "SAN", "VENT", "FP", "PWR"]
+SYSTEM_PRIORITY = ["HYD", "EA", "SA", "RA", "DCW", "DHW", "SAN", "VENT", "FP", "PWR"]
 
 
 @dataclass(frozen=True)

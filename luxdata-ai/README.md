@@ -14,7 +14,7 @@ Inside the code the toolset is called **BimTwin**; you will see that name in nam
 | Folder | What it is | Stack |
 |---|---|---|
 | [`revit-bridge/`](revit-bridge) | The Revit add-in: a JSON-RPC bridge into a running Revit 2027, and a ribbon dialog that exports a model | C#, `net10.0-windows` |
-| [`importer/`](importer) | Turns the add-in's extracts into one normalised twin, and that into the viewer's bundle | Python, standard library only |
+| [`importer/`](importer) | Turns the add-in's extracts, or IFC files (`from-ifc`), into one normalised twin, and that into the viewer's bundle | Python, standard library only (`from-ifc` needs IfcOpenShell) |
 | [`tools/`](tools) | GLB splitting by storey, element-identity stamping, a conformance check, and a bill of materials from a bare mesh | Python, PowerShell |
 | [`blender-worker/`](blender-worker) | A headless Blender batch service (REST and SSE): the FBX to GLB conversion runs here | Python, FastAPI |
 | [`backend/`](backend) | A telemetry simulator with alarms, work orders, energy, a time-to-limit forecast and isolation plans | Python, FastAPI |
@@ -36,6 +36,7 @@ The dataset work, which reads IFC files or the add-in's exports and does not nee
 | Part | Status |
 |---|---|
 | Revit add-in, importer, tools, Blender worker, backend, viewer | Working, with tests. Built for and measured on one building of three Revit documents (MEP, architecture, structure) |
+| A twin from IFC files, without Revit (`bimtwin_importer from-ifc`) | Working, with tests. Measured on Digital Hub: 4,115 services elements in seven systems, 4,208 connections, 64 rooms, three storeys |
 | Publishing a twin into a LUXDrive project (`bimtwin_importer publish`) | Working, with tests against a stand-in server. One bundle of 35 files was published to a real server and opened there |
 | Dataset specification 0.4, IFC to dataset, validator | Working, with tests. Writes what the model states: spaces, objects, their classes and the model's own relations |
 | Space graph: which rooms each door, stair and open passage joins; routes | Working, with tests. Checked against a hand-read reference of one storey of one sample |

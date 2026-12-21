@@ -35,6 +35,7 @@ SYSTEM_COLORS: dict[str, str] = {
     "RA":   "#84cc16",   # 환기
     "EA":   "#f97316",   # 배기
     "DCW":  "#06b6d4",   # 급수
+    "DHW":  "#ec4899",   # 급탕 (hot water) - from IFC models that declare it apart from cold water
     "SAN":  "#a855f7",   # 오배수
     "VENT": "#c084fc",   # 통기 - drainage's sibling, so a lighter purple
     "FP":   "#ef4444",   # 소방
@@ -379,9 +380,16 @@ def build_rooms_bundle(twin: dict) -> dict[str, Any] | None:
     }
 
 
-def write(twin_path: Path, output: Path, geometry_file: str | None = None) -> dict:
+def write(twin_path: Path, output: Path, geometry_file: str | None = None, default_band: str | None = None) -> dict:
     twin = json.loads(twin_path.read_text(encoding="utf-8"))
     bundle = build_viewer_bundle(twin, geometry_file)
+    if default_band is not None:
+        # The rule above knows basements only as PIT/B1/B2; a model that names its storeys otherwise says which
+        # band to open on. A band with no geometry set would open on an empty scene, so it is refused.
+        bands = {s.get("band") for s in bundle.get("geometrySets", [])}
+        if default_band not in bands:
+            raise ValueError(f"--default-band {default_band!r} is not one of the bands: {sorted(b for b in bands if b)}")
+        bundle["defaultBand"] = default_band
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
         json.dumps(bundle, ensure_ascii=False, separators=(",", ":")),

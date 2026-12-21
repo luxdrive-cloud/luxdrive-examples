@@ -1,0 +1,284 @@
+# ---------------------------------------------------------------------------
+# Digital Hub (RWTH Aachen University, E3D; MIT) -> operating meaning
+#
+# The model's services were exported from Revit 2019 to IFC4 (bimtwin_importer from-ifc). Revit wrote its own system
+# classification into each element (property set HLS, Systemklassifizierung), so, as in office_mapping.toml, every
+# `revit_classification` below is a string the designer declared, quoted. Counts are those of the extract
+# (from-ifc, 2026-12-21). Equipment is matched on the IFC class and PredefinedType that from-ifc puts into `family`,
+# never on the model's German names.
+# ---------------------------------------------------------------------------
+
+[meta]
+version = "0.1.0"
+source_model = "Digital Hub (heating.ifc, plumbing.ifc, ventilation.ifc)"
+source_kind = "office building, radiator heating, mechanical ventilation with heat recovery"
+note = "The classifications Revit declared in the IFC export, quoted. Equipment by IFC class."
+
+# ---------------------------------------------------------------------------
+# 1. Systems: Systemklassifizierung -> operating system. Exact match; an element in several systems lists them with
+#    commas, and SYSTEM_PRIORITY picks one. Energie, Daten, Steuerelemente and Nicht definiert are electrical or
+#    control connectors on equipment, not systems, and are left unmapped.
+# ---------------------------------------------------------------------------
+
+[[system]]
+revit_classification = "Zuluft"
+code = "SA"
+label = "Supply air"
+medium = "SA"
+discipline = "mechanical"
+rationale = "644 elements. Air from the heat-recovery unit to the rooms."
+
+[[system]]
+revit_classification = "Abluft"
+code = "RA"
+label = "Extract air"
+medium = "RA"
+discipline = "mechanical"
+rationale = "630 elements. Air drawn out of the rooms back to the heat-recovery unit."
+
+[[system]]
+revit_classification = "Fortluft"
+code = "EA"
+label = "Exhaust air"
+medium = "EA"
+discipline = "mechanical"
+rationale = "16 elements. From the heat-recovery unit to outside."
+
+[[system]]
+revit_classification = "Vorlauf"
+code = "HYD"
+label = "Heating water"
+medium = "HYD"
+discipline = "mechanical"
+rationale = "644 elements, the flow side of the radiator circuits. Flow and return are one closed loop, so one code."
+
+[[system]]
+revit_classification = "Rücklauf"
+code = "HYD"
+label = "Heating water"
+medium = "HYD"
+discipline = "mechanical"
+rationale = "1,078 elements, the return side of the same circuits."
+
+[[system]]
+revit_classification = "Kaltwasser"
+code = "DCW"
+label = "Cold water"
+medium = "DCW"
+discipline = "piping"
+rationale = "412 elements. Drinking water, cold."
+
+[[system]]
+revit_classification = "Warmwasser"
+code = "DHW"
+label = "Hot water"
+medium = "DHW"
+discipline = "piping"
+rationale = "136 elements. Drinking water, hot; the model keeps it apart from cold water, and so does the twin."
+
+[[system]]
+revit_classification = "Abwasser"
+code = "SAN"
+label = "Waste water"
+medium = "DRAIN"
+discipline = "piping"
+rationale = "406 elements. Gravity drainage: it has no source; the useful question runs backwards."
+
+# ---------------------------------------------------------------------------
+# 2. Equipment roles: substring of "<family> <type> <name>", first match wins. from-ifc writes the IFC class and
+#    PredefinedType into `family`, so these match the class.
+# ---------------------------------------------------------------------------
+
+[[equipment]]
+match = "IfcValve.ISOLATING"
+role = "isolation_valve"
+role_label = "Isolating valve"
+equipment_code = "V"
+isolation = true
+normally_open = true
+rationale = "25 declared ISOLATING: the devices an isolation plan may tell someone to shut."
+
+[[equipment]]
+match = "IfcValve.STOPCOCK"
+role = "isolation_valve"
+role_label = "Stopcock"
+equipment_code = "V"
+isolation = true
+normally_open = true
+rationale = "11. A stopcock shuts a branch off, as an isolating valve does."
+
+[[equipment]]
+match = "IfcValve.CHECK"
+role = "check_valve"
+role_label = "Check valve"
+equipment_code = "CV"
+isolation = false
+rationale = "7. Stops back-flow only; nobody can shut it, so it isolates nothing."
+
+[[equipment]]
+match = "IfcValve.MIXING"
+role = "mixing_valve"
+role_label = "Mixing valve"
+equipment_code = "MV"
+isolation = false
+
+[[equipment]]
+match = "IfcValve.PRESSUREREDUCING"
+role = "pressure_reducing_valve"
+role_label = "Pressure-reducing valve"
+equipment_code = "PRV"
+isolation = false
+
+[[equipment]]
+match = "IfcValve"
+role = "valve"
+role_label = "Valve (type not declared)"
+equipment_code = "VX"
+isolation = false
+rationale = "20 valves with no PredefinedType. Not counted as isolation devices: the model does not say they shut."
+
+[[equipment]]
+match = "IfcPump"
+role = "pump"
+role_label = "Pump"
+equipment_code = "P"
+
+[[equipment]]
+match = "IfcAirToAirHeatRecovery"
+role = "heat_recovery_ventilator"
+role_label = "Heat-recovery unit"
+equipment_code = "HRV"
+
+[[equipment]]
+match = "IfcFan"
+role = "fan"
+role_label = "Fan"
+equipment_code = "F"
+
+[[equipment]]
+match = "IfcCoil"
+role = "coil"
+role_label = "Coil"
+equipment_code = "C"
+
+[[equipment]]
+match = "IfcFilter"
+role = "filter"
+role_label = "Filter"
+equipment_code = "FL"
+
+[[equipment]]
+match = "IfcHumidifier"
+role = "humidifier"
+role_label = "Humidifier"
+equipment_code = "HU"
+
+[[equipment]]
+match = "IfcDamper.FIREDAMPER"
+role = "fire_damper"
+role_label = "Fire damper"
+equipment_code = "FD"
+
+[[equipment]]
+match = "IfcDamper"
+role = "damper"
+role_label = "Damper"
+equipment_code = "D"
+
+[[equipment]]
+match = "IfcDuctSilencer"
+role = "silencer"
+role_label = "Silencer"
+equipment_code = "SL"
+
+[[equipment]]
+match = "IfcAirTerminal"
+role = "air_terminal"
+role_label = "Air terminal"
+equipment_code = "AT"
+
+[[equipment]]
+match = "IfcSpaceHeater"
+role = "terminal_unit"
+role_label = "Radiator"
+equipment_code = "RAD"
+rationale = "63 radiators: the loads of the heating circuits."
+
+[[equipment]]
+match = "IfcTank"
+role = "tank"
+role_label = "Tank"
+equipment_code = "T"
+
+[[equipment]]
+match = "IfcFlowMeter"
+role = "meter"
+role_label = "Meter"
+equipment_code = "M"
+
+[[equipment]]
+match = "IfcSensor"
+role = "sensor"
+role_label = "Sensor"
+equipment_code = "S"
+
+[[equipment]]
+match = "IfcSanitaryTerminal"
+role = "sanitary_fixture"
+role_label = "Sanitary fixture"
+equipment_code = "SF"
+
+[[equipment]]
+match = "IfcWasteTerminal"
+role = "drain"
+role_label = "Drain"
+equipment_code = "DR"
+
+[[equipment]]
+match = "IfcInterceptor"
+role = "interceptor"
+role_label = "Interceptor"
+equipment_code = "IC"
+
+[[equipment]]
+match = "IfcUnitaryEquipment"
+role = "unit"
+role_label = "Unit (type not declared)"
+equipment_code = "U"
+
+# ---------------------------------------------------------------------------
+# 4. Category -> discipline, for an asset with no classification.
+# ---------------------------------------------------------------------------
+
+[category_discipline]
+"PipeSegment" = "piping"
+"PipeFitting" = "piping"
+"Valve" = "piping"
+"SanitaryTerminal" = "piping"
+"WasteTerminal" = "piping"
+"DuctSegment" = "mechanical"
+"DuctFitting" = "mechanical"
+"AirTerminal" = "mechanical"
+"Damper" = "mechanical"
+"SpaceHeater" = "mechanical"
+"UnitaryEquipment" = "mechanical"
+
+# ---------------------------------------------------------------------------
+# 5. Sources: which role makes a system's supply.
+# ---------------------------------------------------------------------------
+
+[[source]]
+system = "EA"
+role = "heat_recovery_ventilator"
+rationale = "The one heat-recovery unit drives the air. Revit classifies it Abluft, Fortluft and Zuluft at once, and SYSTEM_PRIORITY files it under exhaust air, as office_mapping.toml found for its own units."
+
+[[source]]
+system = "HYD"
+role = "pump"
+rationale = "Five circulators drive the radiator circuits. The heat source itself is outside the model."
+
+# No source, and why:
+#   SAN  waste water - gravity drainage has no source.
+#   DCW, DHW  - the supply enters from outside the model.
+#   SA, RA  supply and extract air - driven by the same unit, which the twin files under EA (see above); the fan
+#           in the model is not tied to either system by its classification.

@@ -169,10 +169,19 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_from_ifc(args: argparse.Namespace) -> int:
+    from . import ifc_extract  # IfcOpenShell and numpy are needed here only
+    summary = ifc_extract.run(args.output, args.title, args.services, args.architecture,
+                              exclude_categories=tuple(args.exclude_category))
+    _out(json.dumps(summary, ensure_ascii=False, indent=2))
+    _out(f"next: build --manifest {args.output / 'models.json'}")
+    return 0
+
+
 def cmd_viewer(args: argparse.Namespace) -> int:
     from . import viewer as viewer_mod
 
-    bundle = viewer_mod.write(args.twin, args.output, args.geometry_file)
+    bundle = viewer_mod.write(args.twin, args.output, args.geometry_file, args.default_band)
     size_kb = args.output.stat().st_size / 1024
     _out(f"wrote {args.output}  ({size_kb:,.0f} KB)")
     _out()
@@ -408,7 +417,20 @@ def main(argv: list[str] | None = None) -> int:
         "--geometry-file", default=None,
         help="path the viewer should fetch the GLB from, e.g. /data/geometry/fab1f.glb",
     )
+    p_view.add_argument("--default-band", default=None,
+                        help="the storey band to open on, when the model's names do not tell (e.g. E00_OKRD)")
     p_view.set_defaults(func=cmd_viewer)
+
+    p_ifc = sub.add_parser("from-ifc", help="IFC files to extracts, rooms, stamped GLBs and a build plan")
+    p_ifc.add_argument("-o", "--output", type=Path, required=True)
+    p_ifc.add_argument("--title", required=True)
+    p_ifc.add_argument("--services", type=Path, nargs="+", required=True,
+                       help="the building-services IFC files: they make the asset registry and its network")
+    p_ifc.add_argument("--architecture", type=Path, help="the architecture IFC file: context and rooms")
+    p_ifc.add_argument("--exclude-category", action="append", default=[], metavar="NAME",
+                       help="leave out elements of this source category (the authoring tool's, as the IFC records it), "
+                            "e.g. the site round the building; repeatable, counted in quality.excludedByCategory")
+    p_ifc.set_defaults(func=cmd_from_ifc)
 
     cross_help = (
         "do not confine the walk to the asset's own system. Off by default: "
