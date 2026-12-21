@@ -92,6 +92,23 @@ same 46 runs it did worse, 22 arrived, 7 collisions and 17 out of time:
 - Without doors it is as good as the first: on its own test it arrived in 40 of 46 E01 runs and 36 of 54 Fantasy Office
   runs with the doors open (42 and 37 before).
 
+Why neither learned to let go: in the recorded runs a frame's grip action equals that frame's grip state - the frame
+that lets go is already one that does not hold - so no frame shows "holding, and now let go". `release_head.py` takes
+the decision out of the driving: a small network (trained on this PC in 11 seconds, on the 3,249 holding frames of the
+original runs, with the last 3 frames before each of the 70 recorded releases as "yes") says, while the robot holds a
+handle, whether to let go now. It sees what the policy sees, how the scan changed since the frame before, and how long
+it has held; on 14 held-out grips it let go on time in 11, early in 2 and never in 1. The first policy keeps driving and
+grabbing. On the same 46 runs (`through_doors_policy.py ... --release-head release_head.pt`):
+
+| | Rule | First policy | Countdown | First policy + release head |
+|---|---|---|---|---|
+| Arrived | 46 | 26 | 22 | 28 |
+| Collisions | 0 | 7 | 7 | 7 |
+| Out of time | 0 | 13 | 17 | 11 |
+
+It lets go now, but the policy's own grip output still says "hold" afterwards, so it takes the handle again: 297 grips
+in 46 runs, up to 34 in one. The next step is that a released leaf is not taken again until the robot is past it.
+
 What this does not show:
 
 - How it drives in the physics engine, among other furniture, or with a real robot's sensors. It is moved by its speeds,

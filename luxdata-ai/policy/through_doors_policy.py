@@ -26,6 +26,7 @@ import through_doors as T  # noqa: E402
 from through_doors import E, P  # noqa: E402
 
 import features as F  # noqa: E402
+from release_head import ReleaseHead  # noqa: E402
 
 POLICY = {}
 
@@ -78,6 +79,7 @@ def drive_one(case: dict) -> dict:
     policy.reset()
     run = PolicyDrive(case)
     run.holding = None
+    release = ReleaseHead(case["release_head"]) if case.get("release_head") else None
     goal = numpy.asarray(case["goal"])
     planned = T.way_to(T.SHARED["world_open"], run.here, goal)
     way = F.Way(planned)
@@ -99,6 +101,11 @@ def drive_one(case: dict) -> dict:
         state, seen = F.frame(run.last_state, run.last_scan, way, goal)
         wanted_v, wanted_w, wanted_grip = (float(a) for a in policy(state, seen))
         keep = F.holds(wanted_grip, run.holding is not None, case["grip_encoding"])
+        if release is not None:
+            # Grabbing stays with the policy; letting go is the release head's (release_head.py).
+            let_go = release.let_go(state, seen, run.holding is not None)
+            if run.holding is not None:
+                keep = not let_go
         if keep and run.holding is None:
             found = run.handle_in_reach()
             if found:
@@ -141,11 +148,13 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--grip", choices=("binary", "countdown"), default="binary",
                         help="how the policy's dataset gave the grip (prepare.py --grip)")
+    parser.add_argument("--release-head", type=Path, help="release_head.py's network decides when to let go")
     parser.add_argument("--blender")
     args = parser.parse_args()
     report, records, cases, shared = T.prepare(args.scene, args.runs, "pull", args.episodes, args.blender)
     for case in cases:
         case["grip_encoding"] = args.grip
+        case["release_head"] = str(args.release_head) if args.release_head else None
     with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared, args.policy)) as pool:
         runs = []
         for done in pool.map(drive_one, cases):
@@ -157,7 +166,8 @@ def main():
     for r in runs:
         counts[r["result"]] = counts.get(r["result"], 0) + 1
     doors = [d for r in runs for d in r["doors"]]
-    summary = {"policy": args.policy.name, "grip": args.grip, "runs": args.runs.name, "tried": len(runs), "results": counts,
+    summary = {"policy": args.policy.name, "grip": args.grip,
+               "release_head": args.release_head.name if args.release_head else None, "runs": args.runs.name, "tried": len(runs), "results": counts,
                "doors_met": {side: {"met": sum(d["side"] == side for d in doors),
                                     "gripped": sum(d["side"] == side and d["gripped"] > 0 for d in doors),
                                     "open_at_the_end": sum(d["side"] == side and d["open_at_the_end"] for d in doors)}
