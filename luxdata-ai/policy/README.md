@@ -109,8 +109,26 @@ grabbing. On the same 46 runs (`through_doors_policy.py ... --release-head relea
 It lets go now, but the policy's own grip output still says "hold" afterwards, so it takes the handle again: 297 grips
 in 46 runs, up to 34 in one. `--no-regrip` bars a released leaf until the robot has crossed its doorway or is
 1.5 m (assumed) from its hinge: grips fell to 79 (the policy asked for 956 more), but collisions doubled to 15, 14 of
-them in runs that had held a door. Taking the handle again was what kept a leaf from swinging back into the robot; the
-release comes before the robot is through, so the fix belongs in when to let go, not in forbidding the next grip.
+them in runs that had held a door.
+
+Nor does overruling the head's timing. `--release-after past` (let go only once across the doorway) arrives in 4 runs
+of 46 with 41 out of time: fixed to the handle, the robot cannot pass a door it pulls, and none of the 41 runs that took
+a handle arrived. `--release-after open` (let go only once the leaf is within 2 degrees of where the rule stops pulling)
+arrives in 11, with 33 out of time.
+
+What works is to leave the pull to the rule. With `--doors rule` the policy drives until 1.5 m (assumed) before a shut
+pull-side door on its way, the rule of `simulation/through_doors.py` pulls it and rounds its edge, the way is planned
+again and the policy, its memory cleared, drives on; push-side doors are the policy's. Same policy, same 46 runs:
+
+| | Arrived | Collisions | Out of time |
+|---|---|---|---|
+| Rule alone | 46 | 0 | 0 |
+| Policy + release head | 28 | 7 | 11 |
+| Policy drives, rule pulls the doors | 42 | 4 | 0 |
+
+The rule drove 6,734 of the 33,928 steps and got the robot through all 41 pull-side doors. It is told which leaves are
+shut and which way they swing, from the model. The four collisions all happened while the policy drove, 6, 62, 334 and
+578 steps after it got the wheel back, within about 3 m of each other on the storey.
 
 What this does not show:
 
