@@ -1,0 +1,167 @@
+"""Let a trained policy drive the test runs in MuJoCo with every door shut: does it pull the doors open itself?
+
+    python through_doors_policy.py <policy> scene.usdc <folder of test runs> [--report doors.json] [--episodes N]
+
+The scene, the leaves, the robot, the grip and the time allowed are those of simulation/through_doors.py, which pulls
+the doors by rule; here the policy decides every step. It sees what features.py describes, with the scan measured in
+the engine (the leaves wherever they are), and the planner's way is planned once with the doors open, as in its
+training. When the policy asks to grip and a handle is within reach, the engine joins the robot to the handle; when it
+lets go, the joint goes. A run fails when the robot touches the outline of the scene (as `luxdata run-episodes`
+judges), leaves the floor or runs out of time.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "simulation"))
+import through_doors as T  # noqa: E402
+from through_doors import E, P  # noqa: E402
+
+import features as F  # noqa: E402
+
+POLICY = {}
+
+
+class PolicyDrive(T.Drive):
+    """The engine run of through_doors.py, with the scan of the decision kept for the record."""
+
+    def record(self, wanted_v, wanted_w):
+        self.frames["state"].append(self.last_state)
+        self.frames["action"].append((wanted_v, wanted_w, self.grip))
+        self.frames["scan"].append(self.last_scan)
+
+    def speed(self):
+        heading = numpy.array([math.cos(self.yaw), math.sin(self.yaw)])
+        d = self.data
+        return d.qvel[self.dq[0]] * heading[0] + d.qvel[self.dq[1]] * heading[1], d.qvel[self.dq[2]]
+
+    def handle_in_reach(self):
+        """The leaf whose handle is nearest the robot, if within its reach, and where that handle is now."""
+        best = None
+        for n, leaf in enumerate(self.case["leaves"]):
+            pivot, along, swing, width, up = T.leaf_line(leaf)
+            turn = math.radians(self.angle(n)) * up
+            cos, sin = math.cos(turn), math.sin(turn)
+            now = numpy.array([cos * along[0] - sin * along[1], sin * along[0] + cos * along[1]])
+            handle = pivot + now * (width - T.DOORS["handle_from_edge_m"])
+            gap = math.dist(self.here, handle) - self.robot["radius_m"]
+            if gap <= T.DOORS["reach_m"] and (best is None or gap < best[0]):
+                best = (gap, n, handle)
+        return best
+
+    def take(self, n, handle):
+        m, d = self.model, self.data
+        grip, leaf_body = m.equality(f"grip{n}").id, m.body(f"leaf{n}").id
+        point = numpy.array([*handle, self.case["floor"] + T.DOORS["handle_height_m"]])
+        m.eq_data[grip][0:3] = d.xmat[leaf_body].reshape(3, 3).T @ (point - d.xpos[leaf_body])
+        m.eq_data[grip][3:6] = d.xmat[self.robot_body].reshape(3, 3).T @ (point - d.xpos[self.robot_body])
+        d.eq_active[grip] = 1
+        self.grip, self.holding = 1.0, n
+
+    def let_go(self):
+        self.data.eq_active[self.model.equality(f"grip{self.holding}").id] = 0
+        self.grip, self.holding = 0.0, None
+
+
+def drive_one(case: dict) -> dict:
+    import torch
+    torch.manual_seed(case["episode"])
+    policy = POLICY["policy"]
+    policy.reset()
+    run = PolicyDrive(case)
+    run.holding = None
+    goal = numpy.asarray(case["goal"])
+    planned = T.way_to(T.SHARED["world_open"], run.here, goal)
+    way = F.Way(planned)
+    sides = {n: side for _, n, side in T.crossings(planned, case["leaves"])}
+    grips, asked_in_vain, result = [], 0, "timed_out"
+    while not run.out_of_time():
+        if run.walls:
+            result = "collision"
+            break
+        if run.floor_lost():
+            result = "off_floor"
+            break
+        if math.dist(run.here, goal) <= E.NEAR_GOAL_M:
+            result = "arrived"
+            break
+        v, w = run.speed()
+        run.last_scan = run.scan()
+        run.last_state = (*run.here, run.yaw, v, w, run.grip)
+        state, seen = F.frame(run.last_state, run.last_scan, way, goal)
+        wanted_v, wanted_w, wanted_grip = (float(a) for a in policy(state, seen))
+        if wanted_grip > 0.5 and run.holding is None:
+            found = run.handle_in_reach()
+            if found:
+                run.take(found[1], found[2])
+                grips.append({"leaf": found[1], "at_deg": round(run.angle(found[1]), 1), "steps": 0})
+            else:
+                asked_in_vain += 1
+        elif wanted_grip <= 0.5 and run.holding is not None:
+            run.let_go()
+        if run.holding is not None:
+            grips[-1]["steps"] += 1
+        r = run.robot
+        run.step(max(-r["speed_m_s"], min(r["speed_m_s"], wanted_v)), max(-r["turn_rad_s"], min(r["turn_rad_s"], wanted_w)))
+    doors = []
+    for n, side in sides.items():
+        mine = [g for g in grips if g["leaf"] == n]
+        doors.append({"entity_id": case["leaves"][n]["entity_id"], "side": side, "gripped": len(mine),
+                      "widest_deg": round(run.angle(n), 1), "open_at_the_end": run.angle(n) >= P.OPENED_DEG})
+    return {"episode": case["episode"], "result": result, "frames": len(run.frames["state"]), "doors": doors,
+            "grips": [{**g, "leaf": case["leaves"][g["leaf"]]["entity_id"]} for g in grips], "grip_asked_out_of_reach": asked_in_vain,
+            "walls_touched": sorted(case["names"][i] for who in run.walls.values() for i in who),
+            "left_m": round(math.dist(run.here, goal), 2)}
+
+
+def share(shared, policy_path):
+    import torch
+    torch.set_num_threads(2)
+    T.share(shared)
+    from evaluate import load
+    POLICY["policy"] = load(policy_path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("policy", type=Path)
+    parser.add_argument("scene", type=Path)
+    parser.add_argument("runs", type=Path)
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--episodes", type=int)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--blender")
+    args = parser.parse_args()
+    report, records, cases, shared = T.prepare(args.scene, args.runs, "pull", args.episodes, args.blender)
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared, args.policy)) as pool:
+        runs = []
+        for done in pool.map(drive_one, cases):
+            runs.append(done)
+            pulls = [d for d in done["doors"] if d["side"] == "pull"]
+            print(f"run {done['episode']}: {done['result']} after {done['frames']} steps; pull-side doors "
+                  f"{sum(d['open_at_the_end'] for d in pulls)}/{len(pulls)} open, {len(done['grips'])} grips", flush=True)
+    counts = {}
+    for r in runs:
+        counts[r["result"]] = counts.get(r["result"], 0) + 1
+    doors = [d for r in runs for d in r["doors"]]
+    summary = {"policy": args.policy.name, "runs": args.runs.name, "tried": len(runs), "results": counts,
+               "doors_met": {side: {"met": sum(d["side"] == side for d in doors),
+                                    "gripped": sum(d["side"] == side and d["gripped"] > 0 for d in doors),
+                                    "open_at_the_end": sum(d["side"] == side and d["open_at_the_end"] for d in doors)}
+                             for side in ("pull", "push")},
+               "assumed_values": {**P.ASSUMED, **T.DOORS}}
+    print(json.dumps(summary, indent=2))
+    if args.report:
+        args.report.write_text(json.dumps({"summary": summary, "runs": runs}, indent=2), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

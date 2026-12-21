@@ -416,6 +416,50 @@ def drive_one(case: dict) -> tuple[dict, dict | None]:
             frames)
 
 
+def prepare(scene: Path, runs: Path, kind: str, episodes: int | None, blender: str | None):
+    """The runs to drive, each with the leaves and the outline near its way, and what every worker shares."""
+    report, records = E.read_runs(runs)
+    digest = hashlib.sha256(scene.read_bytes()).hexdigest()
+    if digest != report["scene_sha256"]:
+        raise SystemExit(f"{scene} is not the scene these runs were made from")
+    robot, floor = report["robot"], report["floor_m"]
+    band = (E.STEP_OVER_M, robot["height_m"])
+    with tempfile.TemporaryDirectory() as work:
+        work = Path(work)
+        tri_open, names, owner_open = E.triangles_of(scene, work / "open.npz", True, blender)
+        tri_shut, _, owner_shut = E.triangles_of(scene, work / "shut.npz", False, blender)
+        scene = P.blender_read(scene, work, blender)
+    world_open = E.World(tri_open, owner_open, floor, robot)
+    world_shut = E.World(tri_shut, owner_shut, floor, robot)
+    info = json.loads(str(scene["info"]))
+    leaf_bodies = {h["leaf"] for h in info["hinges"]}
+    still = [i for i, s in enumerate(info["shapes"]) if s["body"] not in leaf_bodies]
+    tri = numpy.concatenate([scene[f"p{i}"][scene[f"f{i}"]] for i in still])
+    bodies = sorted({info["shapes"][i]["body"] for i in still})
+    who = numpy.concatenate([numpy.full(len(scene[f"f{i}"]), bodies.index(info["shapes"][i]["body"])) for i in still])
+    a, b, edge_owner = E._edges(tri, who, floor + band[0], floor + band[1])
+    edge_names = [body.rsplit("/", 1)[-1] for body in bodies]
+    leaves = [{**h, "meshes": [scene[f"p{i}"] for i, s in enumerate(info["shapes"]) if s["body"] == h["leaf"]]}
+              for h in info["hinges"]]
+
+    cases = []
+    for record in records[:episodes]:
+        if "file" not in record:
+            continue
+        start = numpy.load(runs / record["file"])["state"][0]
+        goal = numpy.array(record["goal_m"])
+        way = E.plan(world_open, start[:2].astype(float), goal)
+        length = float(numpy.hypot(*numpy.diff(way, axis=0).T).sum())
+        keep = P.near_way(a, b, way, P.CORRIDOR_M + 0.5)
+        near = [leaf for leaf in leaves if min(math.dist(leaf["pivot"][:2], p) for p in way) <= P.CORRIDOR_M + 1.0]
+        cases.append({"episode": record["episode"], "way_kind": kind, "robot": robot, "wider": 0.0, "floor": floor,
+                      "band": band, "start": tuple(map(float, start[:3])), "goal": goal.tolist(), "grip": kind == "pull",
+                      "a": a[keep], "b": b[keep], "owner": edge_owner[keep], "names": edge_names, "leaves": near,
+                      "limit": math.ceil((length / robot["speed_m_s"] * 3 + 20) / E.DT_S) + round(60 * len(near) / E.DT_S)})
+    shared = {"world_open": world_open, "world_shut": world_shut, "floor": P.FloorCells(world_open), "scan_a": a, "scan_b": b}
+    return report, records, cases, shared
+
+
 def share(shared):
     SHARED.update(shared)
 
@@ -434,47 +478,9 @@ def main():
     if args.output.exists() and any(args.output.iterdir()):
         raise SystemExit(f"{args.output} is not empty")
 
-    report, records = E.read_runs(args.runs)
-    digest = hashlib.sha256(args.scene.read_bytes()).hexdigest()
-    if digest != report["scene_sha256"]:
-        raise SystemExit(f"{args.scene} is not the scene these runs were made from")
-    robot, floor = report["robot"], report["floor_m"]
-    band = (E.STEP_OVER_M, robot["height_m"])
-    with tempfile.TemporaryDirectory() as work:
-        work = Path(work)
-        tri_open, names, owner_open = E.triangles_of(args.scene, work / "open.npz", True, args.blender)
-        tri_shut, _, owner_shut = E.triangles_of(args.scene, work / "shut.npz", False, args.blender)
-        scene = P.blender_read(args.scene, work, args.blender)
-    world_open = E.World(tri_open, owner_open, floor, robot)
-    world_shut = E.World(tri_shut, owner_shut, floor, robot)
-    info = json.loads(str(scene["info"]))
-    leaf_bodies = {h["leaf"] for h in info["hinges"]}
-    still = [i for i, s in enumerate(info["shapes"]) if s["body"] not in leaf_bodies]
-    tri = numpy.concatenate([scene[f"p{i}"][scene[f"f{i}"]] for i in still])
-    bodies = sorted({info["shapes"][i]["body"] for i in still})
-    who = numpy.concatenate([numpy.full(len(scene[f"f{i}"]), bodies.index(info["shapes"][i]["body"])) for i in still])
-    a, b, edge_owner = E._edges(tri, who, floor + band[0], floor + band[1])
-    edge_names = [body.rsplit("/", 1)[-1] for body in bodies]
-    leaves = [{**h, "meshes": [scene[f"p{i}"] for i, s in enumerate(info["shapes"]) if s["body"] == h["leaf"]]}
-              for h in info["hinges"]]
-
+    report, records, cases, shared = prepare(args.scene, args.runs, args.way, args.episodes, args.blender)
     spaces = [json.loads(line) for line in (args.dataset / "spaces.jsonl").read_text(encoding="utf-8").splitlines()]
     rooms = E.rooms_of({"spaces": spaces}, report["storey"])
-    cases = []
-    for record in records[:args.episodes]:
-        if "file" not in record:
-            continue
-        start = numpy.load(args.runs / record["file"])["state"][0]
-        goal = numpy.array(record["goal_m"])
-        way = E.plan(world_open, start[:2].astype(float), goal)
-        length = float(numpy.hypot(*numpy.diff(way, axis=0).T).sum())
-        keep = P.near_way(a, b, way, P.CORRIDOR_M + 0.5)
-        near = [leaf for leaf in leaves if min(math.dist(leaf["pivot"][:2], p) for p in way) <= P.CORRIDOR_M + 1.0]
-        cases.append({"episode": record["episode"], "way_kind": args.way, "robot": robot, "wider": 0.0, "floor": floor,
-                      "band": band, "start": tuple(map(float, start[:3])), "goal": goal.tolist(), "grip": args.way == "pull",
-                      "a": a[keep], "b": b[keep], "owner": edge_owner[keep], "names": edge_names, "leaves": near,
-                      "limit": math.ceil((length / robot["speed_m_s"] * 3 + 20) / E.DT_S) + round(60 * len(near) / E.DT_S)})
-    shared = {"world_open": world_open, "world_shut": world_shut, "floor": P.FloorCells(world_open), "scan_a": a, "scan_b": b}
     with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared,)) as pool:
         done = list(pool.map(drive_one, cases))
 

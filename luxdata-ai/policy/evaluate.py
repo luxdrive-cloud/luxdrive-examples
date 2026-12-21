@@ -51,13 +51,34 @@ class Baseline:
         return (self.net(x)[0] * s["out_std"] + s["out_mean"]).numpy()
 
 
+def diffusion_config(path: Path, device: str):
+    """The saved configuration, read without LeRobot's command-line parser, which fails on Python 3.14."""
+    import dataclasses
+    from lerobot.configs.types import FeatureType, NormalizationMode, PolicyFeature
+    from lerobot.policies.diffusion.configuration_diffusion import DiffusionConfig
+    raw = json.loads((path / "config.json").read_text(encoding="utf-8"))
+    known = {f.name for f in dataclasses.fields(DiffusionConfig) if f.init}
+    given = {k: tuple(v) if isinstance(v, list) else v for k, v in raw.items() if k in known}
+    for k in ("input_features", "output_features"):
+        given[k] = {n: PolicyFeature(type=FeatureType[f["type"]], shape=tuple(f["shape"])) for n, f in raw[k].items()}
+    given["normalization_mapping"] = {k: NormalizationMode[v] for k, v in raw["normalization_mapping"].items()}
+    given["device"] = device
+    return DiffusionConfig(**given)
+
+
 class LeRobotPolicy:
     def __init__(self, path: Path):
+        from safetensors.torch import load_file
         from lerobot.policies.diffusion.modeling_diffusion import DiffusionPolicy
         from lerobot.policies.factory import make_pre_post_processors
-        self.policy = DiffusionPolicy.from_pretrained(path)
-        self.policy.eval()
-        self.pre, self.post = make_pre_post_processors(self.policy.config, pretrained_path=str(path))
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        config = diffusion_config(path, device)
+        self.policy = DiffusionPolicy(config)
+        self.policy.load_state_dict(load_file(path / "model.safetensors"))
+        self.policy.to(device).eval()
+        self.pre, self.post = make_pre_post_processors(config, pretrained_path=str(path),
+                                                       preprocessor_overrides={"device_processor": {"device": device}},
+                                                       postprocessor_overrides={"device_processor": {"device": "cpu"}})
         self.name = "diffusion"
 
     def reset(self):

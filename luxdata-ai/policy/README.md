@@ -10,10 +10,13 @@ pull doors open), then lets it drive runs it has not seen, judged as `luxdata ru
 | `baseline.py` | A small network that copies the recorded action from one frame, with no memory: the yardstick |
 | `train_diffusion.sh` | Trains LeRobot's diffusion policy on a Linux machine with an NVIDIA GPU, then evaluates it and the baseline |
 | `evaluate.py` | Lets a policy drive the runs of a test folder |
+| `through_doors_policy.py` | Lets it drive them in MuJoCo with every door shut, gripping a handle when it asks to and one is in reach |
 
 `prepare.py`, `baseline.py` and `evaluate.py` with the baseline run in the environment of [`lerobot-export/`](../lerobot-export/).
 The diffusion policy needs `lerobot[training,diffusion]==0.7.1`, which `train_diffusion.sh` installs; LeRobot's
-configuration reader fails on Python 3.14 (`TypeError: ... is not callable`), so train and evaluate it on 3.12.
+command-line configuration reader fails on Python 3.14 (`TypeError: ... is not callable`), so train on 3.12;
+`evaluate.py` reads the saved configuration itself and runs the policy on 3.14 too, on a GPU or the processor.
+`through_doors_policy.py` also needs `mujoco==4.2.0` and the simulation folder next to this one.
 
 ## What the policy sees
 
@@ -57,9 +60,29 @@ plus 20 s.
 Every run that did not arrive ended against the outline; none ran out of time. A policy that arrived took as long as the
 planner's run (median 1.00 and 0.98 of its frames). The baseline gave the same counts on this PC and on the rented machine.
 
+### With the doors shut
+
+`through_doors_policy.py` drives the same 46 test runs of Digital Hub E01 in MuJoCo with every door shut, with the
+scene, robot, grip and time allowed of `simulation/through_doors.py --way pull`. The policy decides every step; when it
+asks to grip and a handle is within reach, the engine joins the robot to the handle.
+
+| | Pulling by rule | Diffusion policy |
+|---|---|---|
+| Arrived | 46/46 | 26/46 |
+| Touched the outline | 0 | 7 |
+| Ran out of time | 0 | 13 |
+
+- It gripped the handle of all 41 leaves it met from the pull side, and none of the 39 met from the push side; it never
+  asked to grip with no handle in reach. All 5 runs that met no pull-side door arrived, and the runs that arrived took
+  as long as the rule's (median 1.00).
+- All 13 that ran out of time held the first handle to the end, 8 of them with the leaf open 76 to 90 degrees. In the
+  training set, a frame that grips is followed by one that grips in all but one frame per door, and the policy learned
+  to keep doing what it was doing.
+- 7 touched the door frame (or a wall or a railing) about 5 s after gripping, 6 of them with the leaf open 38 to 66 degrees: the
+  rule stops pulling when its scan sees anything within 8 cm beside or behind, and the policy did not learn when to stop.
+
 What this does not show:
 
-- Whether the policy pulls a shut door open. The pulling runs are in the training set, but every test ran with the doors open.
 - How it drives in the physics engine, among other furniture, or with a real robot's sensors. It is moved by its speeds,
   as the recorded runs are; `simulation/drive_physics.py` showed that the engine changes such runs by a few centimetres.
 - How it does without the planner's way: it is told where the way goes.
