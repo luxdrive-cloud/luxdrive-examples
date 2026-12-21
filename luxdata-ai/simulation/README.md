@@ -36,3 +36,55 @@ What this does and does not show:
 - The weight of a leaf is assumed, there is no closer and no latch, and friction is MuJoCo's default. Forces and times
   mean nothing here.
 - Isaac Sim was not tried, and nothing was compared with a real door.
+
+## Do the recorded runs hold up in a physics engine?
+
+`luxdata episodes` moves its robot by speeds alone and ends a run at the first touch. `drive_physics.py` drives the same
+runs again in MuJoCo: the robot is a body with a weight, pushed by limited forces towards the speeds the same steering
+rule asks for, and what it meets pushes back.
+
+```powershell
+python drive_physics.py digital_hub.usdc runs/ep_bare --doors open --report open.json
+python drive_physics.py digital_hub.usdc runs/ep_bare --doors shut --report shut.json
+python drive_physics.py digital_hub.usdc runs/ep_bare --doors open --wider 0.15   # the control
+```
+
+It reads the scene with Blender itself, refuses a scene that is not the one the runs were made from (by its SHA-256),
+plans every run again and checks that, moved by speeds alone, it still ends as recorded. Only then is it driven in the
+engine. The steering rule is the converter's own function, so both drivers steer alike.
+
+- What stands still is the outline the recorded runs were judged against, between 5 cm and the robot's top, as plates
+  4 mm thick; only what lies within 1.5 m of the planned way goes in.
+- With `--doors shut` every hinged leaf is shut and free on its hinge, with no closer and no latch. The robot can only
+  push. A leaf counts as met from the push side when the robot, at its first touch, stood on the side the leaf swings
+  away from.
+- `--wider 0.15` makes the robot 15 cm wider than the one the ways were planned for. It must then touch walls; if it
+  does not, the walls are not where the engine thinks.
+
+Measured on 2026-12-21 with MuJoCo 4.2.0, Digital Hub E01, the runs that had a way (47 of 50 without furniture, 46 of
+50 with furniture seed 0):
+
+| Doors | Scene | Arrived (recorded) | Touched a wall | Away from the recorded track, mean / most |
+|---|---|---|---|---|
+| open | without furniture | 47 (47) | 0 | 1.7 cm / 5.2 cm |
+| open | with furniture | 46 (46) | 0 | 1.9 cm / 5.6 cm |
+| open, robot 15 cm wider (control) | without furniture | 30 | 30 | |
+| shut | without furniture | 7 | 0 | |
+| shut | with furniture | 6 | 0 | |
+
+With the doors open, the engine changes little: every run still arrives, a few control steps later (median 3 without
+furniture, 6 with it), and none touches anything.
+
+With the doors shut, **a robot that can only push stops at the first door that opens towards it.** In both scenes,
+all 6 leaves met from the push side swung fully open and all 40 met from the pull side stayed shut. Without furniture,
+each of the 40 stopped runs was still inside the room it started from: these doors open into their rooms, so a run
+stops on its way out. The runs that arrived met only doors that open away from them, or none.
+
+What this does and does not show:
+
+- The recorded runs do not depend on the robot having no weight, at these speeds and with the doors open.
+- A recorded run with the doors open says nothing about getting through with the doors shut. A robot for this building
+  needs to pull doors, or someone to open them, or doors that open by themselves.
+- The wheels are not simulated: the base is pushed straight towards the speed it wants, so it cannot skid. The weight
+  (40 kg), the force (100 N), the turning torque and the hinge damping are assumed; see `assumed` in the report.
+- There is no scan in these runs, the robot knows where it is, and nobody else moves.

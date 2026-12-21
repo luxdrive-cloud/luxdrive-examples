@@ -148,3 +148,15 @@ def test_runs_through_a_real_scene(tmp_path, capsys):
     report = json.loads((tmp_path / "runs" / "report.json").read_text(encoding="utf-8"))
     assert report["results"]["arrived"] == 4 and report["floor_m"] == 3.0 and report["split"] == "train"
     assert main([*asked, str(tmp_path / "runs")]) == 2  # never into a folder that holds something
+
+
+def test_steering_turns_on_the_spot_when_the_way_lies_to_the_side_and_slows_near_the_goal():
+    way = numpy.array([[0.0, 0.0], [2.0, 0.0], [4.0, 0.0]])
+    at, v, w = episodes.steer(way, 0, (0.0, 0.0), math.pi / 2, ROBOT)
+    assert at == 1 and v == 0.0 and w == -ROBOT["turn_rad_s"]
+    _, ahead, straight = episodes.steer(way, 0, (0.0, 0.0), 0.0, ROBOT)
+    assert ahead == ROBOT["speed_m_s"] and straight == 0.0
+    _, near, _ = episodes.steer(way, 2, (3.9, 0.0), 0.0, ROBOT)
+    assert 0 < near < 0.3
+    # The point it heads for never moves back along the way.
+    assert episodes.steer(way, 2, (0.0, 0.0), 0.0, ROBOT)[0] == 2

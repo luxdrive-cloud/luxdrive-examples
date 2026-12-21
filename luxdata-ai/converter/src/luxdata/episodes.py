@@ -198,6 +198,20 @@ def plan(world: World, start, goal) -> numpy.ndarray | None:
     return numpy.array([start, *(world.centre(c) for c in way[::-1][1:-1]), goal], dtype=float)
 
 
+def steer(way: numpy.ndarray, at: int, here, yaw: float, robot: dict) -> tuple[int, float, float]:
+    """Towards the point of the way a little ahead, turning on the spot when it lies to the side.
+
+    Returns the index of that point, which only moves forward, and the wanted speed and turn rate.
+    """
+    while at < len(way) - 1 and math.dist(here, way[at]) < 0.4:
+        at += 1
+    error = (math.atan2(way[at][1] - here[1], way[at][0] - here[0]) - yaw + math.pi) % (2 * math.pi) - math.pi
+    left = math.dist(here, way[-1])
+    wanted_v = 0.0 if abs(error) > 0.8 else min(robot["speed_m_s"], math.sqrt(2 * robot["accel_m_s2"] * 0.8 * left)) * math.cos(error)
+    wanted_w = max(-robot["turn_rad_s"], min(robot["turn_rad_s"], 2.5 * error))
+    return at, wanted_v, wanted_w
+
+
 def drive(world: World, way: numpy.ndarray, yaw: float, random, disturbance: float = 0.0) -> dict:
     """Follow a way and record every step until it arrives, touches something or runs out of time."""
     robot, goal = world.robot, way[-1]
@@ -221,13 +235,7 @@ def drive(world: World, way: numpy.ndarray, yaw: float, random, disturbance: flo
         if not (0 <= cell[0] < world.shape[0] and 0 <= cell[1] < world.shape[1]) or not world.has_floor[cell]:
             result = "collision"  # over the edge of the floor
         arrived = result != "collision" and math.dist(here, goal) <= NEAR_GOAL_M
-        # Steering: towards the point of the way a little ahead, turning on the spot when it lies to the side.
-        while at < len(way) - 1 and math.dist(here, way[at]) < 0.4:
-            at += 1
-        error = (math.atan2(way[at][1] - y, way[at][0] - x) - yaw + math.pi) % (2 * math.pi) - math.pi
-        left = math.dist(here, goal)
-        wanted_v = 0.0 if abs(error) > 0.8 else min(robot["speed_m_s"], math.sqrt(2 * robot["accel_m_s2"] * 0.8 * left)) * math.cos(error)
-        wanted_w = max(-robot["turn_rad_s"], min(robot["turn_rad_s"], 2.5 * error))
+        at, wanted_v, wanted_w = steer(way, at, here, yaw, robot)
         ended = arrived or result == "collision"
         if ended:
             wanted_v = wanted_w = 0.0
