@@ -88,3 +88,53 @@ What this does and does not show:
 - The wheels are not simulated: the base is pushed straight towards the speed it wants, so it cannot skid. The weight
   (40 kg), the force (100 N), the turning torque and the hinge damping are assumed; see `assumed` in the report.
 - There is no scan in these runs, the robot knows where it is, and nobody else moves.
+
+## Through doors that open towards the robot
+
+`through_doors.py` drives the same runs with every door shut and gets through the ones `drive_physics.py` stopped at,
+in one of three ways:
+
+```powershell
+python through_doors.py digital_hub.usdc dataset runs/ep_bare --way pull      -o runs/ep_pull
+python through_doors.py digital_hub.usdc dataset runs/ep_bare --way opened    -o runs/ep_opened
+python through_doors.py digital_hub.usdc dataset runs/ep_bare --way automatic -o runs/ep_automatic
+```
+
+- **pull**: the robot drives to a place in front of the handle, faces the leaf, grips the handle and backs away on an
+  arc round the hinge, so that the leaf turns with it. It stops pulling when the leaf is open, when the leaf stops
+  turning, or when its own scan sees anything within 8 cm beside or behind it. Then it lets go, goes round the free
+  edge of the leaf and through the gap on the far face: driving straight for the doorway would push the near face and
+  shut the leaf again, while on the far face whatever it pushes, it pushes open. The grip is a ball joint at the
+  handle that the engine switches on and off; no arm or gripper is simulated, and the handle may be up to 0.6 m from
+  the robot's body.
+- **opened**: the robot stops 1.2 m from the leaf, and after 10 s somebody opens it.
+- **automatic**: every door opens by itself, from either side, when the robot comes within 1.5 m of it.
+
+Doors that open away from the robot are pushed. The output has the layout of `luxdata run-episodes`, with a grip
+added to the state and the action, and the scan is measured in the engine (the outline that stands still, and the
+leaves wherever they are by rays 0.6 m above the floor). `lerobot-export` writes it as it writes the recorded runs.
+
+Measured on 2026-12-21 with MuJoCo 4.2.0, Digital Hub E01, the 47 runs of `drive_physics.py` without furniture and the 46
+with furniture seed 0. A wall counts as touched when the robot reaches the outline the runs are judged against:
+
+| Way | Scene | Arrived | Touched a wall | Time, against the recorded run (median) |
+|---|---|---|---|---|
+| pull | without furniture | 47 of 47 | 0 | 1.22 times |
+| opened | without furniture | 47 of 47 | 0 | 1.22 times |
+| automatic | without furniture | 47 of 47 | 0 | 1.00 times |
+| pull | with furniture | 36 of 46 | 2 | 1.28 times |
+
+Without furniture the robot pulled 40 times, at 19 different leaves, and went through every time. It seldom got a
+leaf fully open: the pull stopped at 34 to 86 degrees (median 51) because the robot came close to the wall or the
+corner behind it, and the rest was done by going round the edge. With furniture, 8 runs found no place in front of the
+handle of two leaves, and 2 could not get round the edge past a bin, which they touched.
+
+What this does and does not show:
+
+- A robot that can grip a handle and back away can get through every door of this storey that it meets, without help,
+  in about a fifth more time than with the doors open.
+- Furniture near a door decides whether it can: the furniture of `luxdata furnish` keeps doorways and the sweep of the
+  leaves free, but not the place where a robot must stand to pull.
+- The grip, its reach, the handle's place, the speeds and the waiting time are assumed (see `assumed_values` in the
+  report). No door has a closer, a latch or a handle that must be turned, and the leaf has no friction on its hinge
+  beyond the damping.

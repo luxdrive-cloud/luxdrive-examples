@@ -43,6 +43,7 @@ TIMESTEP_S = 0.002
 CORRIDOR_M = 1.5
 PLATE_M = 0.004
 OPENED_DEG = 60.0
+LEAF_GROUP = 1  # the leaves' geoms, so that a scan can look for them alone
 # Assumed values: none of them is a measurement of a real robot or door.
 ASSUMED = {
     "robot_mass_kg": 40.0,
@@ -102,7 +103,7 @@ def build(case: dict):
             spec.add_mesh(name=f"leaf{n}_{m}", uservert=(points - leaf["pivot"]).reshape(-1),
                           inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_CONVEX)
             body.add_geom(name=f"leaf{n}_{m}", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=f"leaf{n}_{m}",
-                          density=leaf["density"], contype=2, conaffinity=1)
+                          density=leaf["density"], contype=2, conaffinity=1, group=LEAF_GROUP)
         leaves[f"leaf{n}"] = leaf["entity_id"]
     x, y, yaw = case["start"]
     base = spec.worldbody.add_body(name="robot", pos=[0, 0, floor + robot["height_m"] / 2 + 0.01])
@@ -118,6 +119,11 @@ def build(case: dict):
         actuator = spec.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
         actuator.set_to_velocity(kv=gain / ASSUMED["speed_gain_s"])
         actuator.forcelimited, actuator.forcerange = True, [-limit, limit]
+    if case.get("grip"):
+        # One hold per leaf, off until the robot grips that leaf: a ball joint, so the robot can turn about the handle.
+        for n in range(len(case["leaves"])):
+            spec.add_equality(name=f"grip{n}", type=mujoco.mjtEq.mjEQ_CONNECT, objtype=mujoco.mjtObj.mjOBJ_BODY,
+                              name1=f"leaf{n}", name2="robot", active=False)
     model = spec.compile()
     data = mujoco.MjData(model)
     data.qpos[model.joint("x").qposadr[0]], data.qpos[model.joint("y").qposadr[0]] = x, y
