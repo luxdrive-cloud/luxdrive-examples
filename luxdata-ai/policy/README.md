@@ -81,6 +81,17 @@ asks to grip and a handle is within reach, the engine joins the robot to the han
 - 7 touched the door frame (or a wall or a railing) about 5 s after gripping, 6 of them with the leaf open 38 to 66 degrees: the
   rule stops pulling when its scan sees anything within 8 cm beside or behind, and the policy did not learn when to stop.
 
+A second training tried to teach it when to let go (`prepare.py --grip countdown --repeat-doors 4`): the grip in the
+action became the steps left until the release, at most 30, scaled to 1, and -1 when not holding, and every stretch
+round a door was repeated four more times (456 episodes, 129,944 frames; 30,000 steps, 18 minutes on one L40S). On the
+same 46 runs it did worse, 22 arrived, 7 collisions and 17 out of time:
+
+- It now lets go at once: half of its 128 grips lasted one step, against 51 steps before, and it gripped again and
+  again (one run 52 times). The countdown it predicts is near zero, where one step of noise means "release".
+- 9 of the 17 that ran out of time had the leaf open 75 to 90 degrees and still did not get past it.
+- Without doors it is as good as the first: on its own test it arrived in 40 of 46 E01 runs and 36 of 54 Fantasy Office
+  runs with the doors open (42 and 37 before).
+
 What this does not show:
 
 - How it drives in the physics engine, among other furniture, or with a real robot's sensors. It is moved by its speeds,

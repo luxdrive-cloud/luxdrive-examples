@@ -98,14 +98,15 @@ def drive_one(case: dict) -> dict:
         run.last_state = (*run.here, run.yaw, v, w, run.grip)
         state, seen = F.frame(run.last_state, run.last_scan, way, goal)
         wanted_v, wanted_w, wanted_grip = (float(a) for a in policy(state, seen))
-        if wanted_grip > 0.5 and run.holding is None:
+        keep = F.holds(wanted_grip, run.holding is not None, case["grip_encoding"])
+        if keep and run.holding is None:
             found = run.handle_in_reach()
             if found:
                 run.take(found[1], found[2])
                 grips.append({"leaf": found[1], "at_deg": round(run.angle(found[1]), 1), "steps": 0})
             else:
                 asked_in_vain += 1
-        elif wanted_grip <= 0.5 and run.holding is not None:
+        elif not keep and run.holding is not None:
             run.let_go()
         if run.holding is not None:
             grips[-1]["steps"] += 1
@@ -138,9 +139,13 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--episodes", type=int)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--grip", choices=("binary", "countdown"), default="binary",
+                        help="how the policy's dataset gave the grip (prepare.py --grip)")
     parser.add_argument("--blender")
     args = parser.parse_args()
     report, records, cases, shared = T.prepare(args.scene, args.runs, "pull", args.episodes, args.blender)
+    for case in cases:
+        case["grip_encoding"] = args.grip
     with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared, args.policy)) as pool:
         runs = []
         for done in pool.map(drive_one, cases):
@@ -152,7 +157,7 @@ def main():
     for r in runs:
         counts[r["result"]] = counts.get(r["result"], 0) + 1
     doors = [d for r in runs for d in r["doors"]]
-    summary = {"policy": args.policy.name, "runs": args.runs.name, "tried": len(runs), "results": counts,
+    summary = {"policy": args.policy.name, "grip": args.grip, "runs": args.runs.name, "tried": len(runs), "results": counts,
                "doors_met": {side: {"met": sum(d["side"] == side for d in doors),
                                     "gripped": sum(d["side"] == side and d["gripped"] > 0 for d in doors),
                                     "open_at_the_end": sum(d["side"] == side and d["open_at_the_end"] for d in doors)}

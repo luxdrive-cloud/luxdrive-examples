@@ -15,6 +15,12 @@ GOAL_CLIP_M = 10.0
 LOOKAHEAD_M = 1.5
 STATE = ["speed_m_s", "turn_rad_s", "gripping"]
 ACTION = ["wanted_speed_m_s", "wanted_turn_rad_s", "grip"]
+# The grip as a countdown: -1 while the robot holds nothing; while it holds a handle, how many steps are left before it
+# lets go, over COUNTDOWN_STEPS (0 on the last step it holds, at most 1). Given as 0 or 1, a policy learns to keep doing
+# what it does: in the runs, a step that grips is followed by one that grips in all but one step per door. As a
+# countdown, every step it holds says something about when to let go.
+ACTION_COUNTDOWN = ["wanted_speed_m_s", "wanted_turn_rad_s", "grip_countdown"]
+COUNTDOWN_STEPS = 30
 
 
 def environment_names(beams: int) -> list[str]:
@@ -60,3 +66,23 @@ def frame(state_row, scan_row, way: Way, goal) -> tuple[numpy.ndarray, numpy.nda
 def action(action_row) -> numpy.ndarray:
     grip = float(action_row[2]) if len(action_row) > 2 else 0.0
     return numpy.array([float(action_row[0]), float(action_row[1]), grip], dtype=numpy.float32)
+
+
+def countdown(grips) -> numpy.ndarray:
+    """The grip of every step of a run (0 or 1) as the countdown described at ACTION_COUNTDOWN."""
+    grips = numpy.asarray(grips) > 0.5
+    out = numpy.full(len(grips), -1.0, dtype=numpy.float32)
+    release = len(grips)
+    for i in range(len(grips) - 1, -1, -1):
+        if not grips[i]:
+            release = i
+        else:
+            out[i] = min(release - i - 1, COUNTDOWN_STEPS) / COUNTDOWN_STEPS
+    return out
+
+
+def holds(value: float, holding: bool, encoding: str) -> bool:
+    """Whether the robot should hold a handle after this step, from the policy's grip output."""
+    if encoding == "binary":
+        return value > 0.5
+    return value >= 0.5 / COUNTDOWN_STEPS if holding else value > -0.5

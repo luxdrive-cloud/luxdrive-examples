@@ -4,7 +4,7 @@
 #
 #   WORK=/data/s8 STEPS=30000 bash train_diffusion.sh
 #
-# WORK holds: train/ (prepare.py), baseline.pt (baseline.py), and for each test set <name>-test/ (luxdata run-episodes)
+# WORK holds: train/ (prepare.py), baseline.pt (baseline.py, optional), and for each test set <name>-test/ (luxdata run-episodes)
 # with <name>.open.npz (scene_triangles.py, doors open). Results go to WORK/out.
 #
 # The chunk is shorter than LeRobot's default (16 steps planned, 8 carried out, at 10 a second), because a robot
@@ -40,6 +40,8 @@ for scene in "$WORK"/*.open.npz; do
   name="$(basename "$scene" .open.npz)"
   [ -d "$WORK/$name-test" ] || continue
   python "$HERE/evaluate.py" "$model" "$scene" "$WORK/$name-test" --triangles --report "$OUT/diffusion-$name.json" | tail -n 20
-  python "$HERE/evaluate.py" "$WORK/baseline.pt" "$scene" "$WORK/$name-test" --triangles --report "$OUT/baseline-$name.json" | tail -n 20
+  if [ -f "$WORK/baseline.pt" ]; then
+    python "$HERE/evaluate.py" "$WORK/baseline.pt" "$scene" "$WORK/$name-test" --triangles --report "$OUT/baseline-$name.json" | tail -n 20
+  fi
 done
 echo "all done in $(( $(date +%s) - start )) s"
