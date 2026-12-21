@@ -28,6 +28,8 @@ from through_doors import E, P  # noqa: E402
 import features as F  # noqa: E402
 from release_head import ReleaseHead  # noqa: E402
 
+REGRIP_AWAY_M = 1.5  # assumed: far enough from a doorway that the robot is clearly starting a new try
+
 POLICY = {}
 
 
@@ -84,7 +86,23 @@ def drive_one(case: dict) -> dict:
     planned = T.way_to(T.SHARED["world_open"], run.here, goal)
     way = F.Way(planned)
     sides = {n: side for _, n, side in T.crossings(planned, case["leaves"])}
-    grips, asked_in_vain, result = [], 0, "timed_out"
+    grips, asked_in_vain, refused, result = [], 0, 0, "timed_out"
+    barred = {}  # leaf -> the side of its doorway the robot let go of it on (--no-regrip)
+
+    def doorway_side(n):
+        pivot, along, _, _, _ = T.leaf_line(case["leaves"][n])
+        return math.copysign(1.0, along[0] * (run.here[1] - pivot[1]) - along[1] * (run.here[0] - pivot[0]))
+
+    def still_barred(n):
+        """A released leaf stays barred until the robot has crossed its doorway or backed away from it."""
+        if n not in barred:
+            return False
+        pivot = T.leaf_line(case["leaves"][n])[0]
+        if doorway_side(n) != barred[n] or math.dist(run.here, pivot) > REGRIP_AWAY_M:
+            del barred[n]
+            return False
+        return True
+
     while not run.out_of_time():
         if run.walls:
             result = "collision"
@@ -108,12 +126,16 @@ def drive_one(case: dict) -> dict:
                 keep = not let_go
         if keep and run.holding is None:
             found = run.handle_in_reach()
-            if found:
+            if found and case.get("no_regrip") and still_barred(found[1]):
+                refused += 1
+            elif found:
                 run.take(found[1], found[2])
                 grips.append({"leaf": found[1], "at_deg": round(run.angle(found[1]), 1), "steps": 0})
             else:
                 asked_in_vain += 1
         elif not keep and run.holding is not None:
+            if case.get("no_regrip"):
+                barred[run.holding] = doorway_side(run.holding)
             run.let_go()
         if run.holding is not None:
             grips[-1]["steps"] += 1
@@ -125,7 +147,7 @@ def drive_one(case: dict) -> dict:
         doors.append({"entity_id": case["leaves"][n]["entity_id"], "side": side, "gripped": len(mine),
                       "widest_deg": round(run.angle(n), 1), "open_at_the_end": run.angle(n) >= P.OPENED_DEG})
     return {"episode": case["episode"], "result": result, "frames": len(run.frames["state"]), "doors": doors,
-            "grips": [{**g, "leaf": case["leaves"][g["leaf"]]["entity_id"]} for g in grips], "grip_asked_out_of_reach": asked_in_vain,
+            "grips": [{**g, "leaf": case["leaves"][g["leaf"]]["entity_id"]} for g in grips], "grip_asked_out_of_reach": asked_in_vain, "regrip_refused": refused,
             "walls_touched": sorted(case["names"][i] for who in run.walls.values() for i in who),
             "left_m": round(math.dist(run.here, goal), 2)}
 
@@ -148,6 +170,9 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--grip", choices=("binary", "countdown"), default="binary",
                         help="how the policy's dataset gave the grip (prepare.py --grip)")
+    parser.add_argument("--no-regrip", action="store_true",
+                        help="a leaf the robot let go of is not taken again until it has crossed that doorway "
+                             f"or is {REGRIP_AWAY_M} m from its hinge")
     parser.add_argument("--release-head", type=Path, help="release_head.py's network decides when to let go")
     parser.add_argument("--blender")
     args = parser.parse_args()
@@ -155,6 +180,7 @@ def main():
     for case in cases:
         case["grip_encoding"] = args.grip
         case["release_head"] = str(args.release_head) if args.release_head else None
+        case["no_regrip"] = args.no_regrip
     with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared, args.policy)) as pool:
         runs = []
         for done in pool.map(drive_one, cases):
@@ -167,7 +193,7 @@ def main():
         counts[r["result"]] = counts.get(r["result"], 0) + 1
     doors = [d for r in runs for d in r["doors"]]
     summary = {"policy": args.policy.name, "grip": args.grip,
-               "release_head": args.release_head.name if args.release_head else None, "runs": args.runs.name, "tried": len(runs), "results": counts,
+               "release_head": args.release_head.name if args.release_head else None, "no_regrip": args.no_regrip, "runs": args.runs.name, "tried": len(runs), "results": counts,
                "doors_met": {side: {"met": sum(d["side"] == side for d in doors),
                                     "gripped": sum(d["side"] == side and d["gripped"] > 0 for d in doors),
                                     "open_at_the_end": sum(d["side"] == side and d["open_at_the_end"] for d in doors)}

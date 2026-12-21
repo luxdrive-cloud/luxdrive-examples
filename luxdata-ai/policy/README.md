@@ -100,14 +100,17 @@ handle, whether to let go now. It sees what the policy sees, how the scan change
 it has held; on 14 held-out grips it let go on time in 11, early in 2 and never in 1. The first policy keeps driving and
 grabbing. On the same 46 runs (`through_doors_policy.py ... --release-head release_head.pt`):
 
-| | Rule | First policy | Countdown | First policy + release head |
-|---|---|---|---|---|
-| Arrived | 46 | 26 | 22 | 28 |
-| Collisions | 0 | 7 | 7 | 7 |
-| Out of time | 0 | 13 | 17 | 11 |
+| | Rule | First policy | Countdown | First policy + release head | ... + no re-grip |
+|---|---|---|---|---|---|
+| Arrived | 46 | 26 | 22 | 28 | 25 |
+| Collisions | 0 | 7 | 7 | 7 | 15 |
+| Out of time | 0 | 13 | 17 | 11 | 6 |
 
 It lets go now, but the policy's own grip output still says "hold" afterwards, so it takes the handle again: 297 grips
-in 46 runs, up to 34 in one. The next step is that a released leaf is not taken again until the robot is past it.
+in 46 runs, up to 34 in one. `--no-regrip` bars a released leaf until the robot has crossed its doorway or is
+1.5 m (assumed) from its hinge: grips fell to 79 (the policy asked for 956 more), but collisions doubled to 15, 14 of
+them in runs that had held a door. Taking the handle again was what kept a leaf from swinging back into the robot; the
+release comes before the robot is through, so the fix belongs in when to let go, not in forbidding the next grip.
 
 What this does not show:
 
