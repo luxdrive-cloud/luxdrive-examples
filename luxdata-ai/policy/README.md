@@ -11,6 +11,7 @@ pull doors open), then lets it drive runs it has not seen, judged as `luxdata ru
 | `train_diffusion.sh` | Trains LeRobot's diffusion policy on a Linux machine with an NVIDIA GPU, then evaluates it and the baseline |
 | `evaluate.py` | Lets a policy drive the runs of a test folder |
 | `safety.py` | `--safety` of the two drivers: lets a command through only if the robot could still brake clear of what its scan shows |
+| `recover.py` | `--recover` of the two drivers: a way out, planned on the map, for a robot that has stood on one spot; and the way round a leaf that was pulled open |
 | `through_doors_policy.py` | Lets it drive them in MuJoCo with every door shut, gripping a handle when it asks to and one is in reach |
 
 `prepare.py`, `baseline.py` and `evaluate.py` with the baseline run in the environment of [`lerobot-export/`](../lerobot-export/).
@@ -133,6 +134,9 @@ shut and which way they swing, from the model. The four collisions all happened 
 
 ### With a safety filter
 
+This part was measured at commit 547fd74, where `--safety` watched the policy's driving only. It now also covers the
+rule's steering round a door; the next part measures that.
+
 `safety.py` stands between the policy and the robot. A command goes through unchanged if, after one step of it, the robot
 could still brake at least 3 cm (assumed) clear of everything its scan shows; otherwise the filter picks the safe command
 that gets nearest to a point 0.5 m (assumed) further along the planned way, or stops and turns towards it. It knows the
@@ -172,6 +176,50 @@ leaves, which are there to be pushed:
 
 The filter takes what it sees as standing still, and the scan here is exact. It is a filter in a simulation, not a
 safety function for a real robot.
+
+### With a way out
+
+Two things were left: the filter could hold the robot on one spot until the time was up, and nothing watched the rule at
+a door. So:
+
+- `--recover`: when the robot has moved less than 0.1 m in 5 s, `recover.py` plans a new way from the map, first to the
+  nearest place with room, follows it at half speed for 1 m (2 m the next time, and so on) through the filter, and hands
+  back to the policy with its memory cleared.
+- `--safety` in `through_doors_policy.py` now also filters the rule's steering after a pull, and the way round the leaf is
+  planned past the furniture and the leaf as it stands. The pull itself keeps its own stop at 8 cm.
+
+All these settings are assumed. They were worked out on failed runs of the office's seed 101, so the seed-101 rows below
+are not a blind test. The seed-202 runs are: new starts and goals in both buildings, made after the settings were fixed.
+The way out uses the map and the planner; the policy did not learn it.
+
+Doors open, `evaluate.py --safety --recover`:
+
+| | Runs | Policy alone | Filter | Filter + way out |
+|---|---|---|---|---|
+| Digital Hub E01, seed 101, three repeats | 138 | 118 | 134 | **138** |
+| Fantasy Office Building 1, seed 101, three repeats | 162 | 118 | 154 | **162** |
+| Digital Hub E01, seed 202 | 46 | 37 | - | **46** |
+| Fantasy Office Building 1, seed 202 | 55 | 32 | - | **55** |
+
+Doors shut, `through_doors_policy.py --doors rule --safety --recover`, one repeat:
+
+| | Runs | Policy, rule at the doors | Filter on the policy | Filter on both + way out |
+|---|---|---|---|---|
+| Digital Hub E01, seed 101 | 46 | 42 | 45 | **46** |
+| Fantasy Office Building 1, seed 101 | 54 | 21 | 34 | **51** |
+| Digital Hub E01, seed 202 | 46 | 42 | - | **46** |
+| Fantasy Office Building 1, seed 202 | 55 | 23 | - | **50** |
+
+- No run with both ended in a collision. On the seed-202 runs without them, 9 and 23 did with the doors open, 4 and 24
+  with the doors shut.
+- The way out drove 182 of 84,974 steps in E01 and 343 of 26,202 in the office with the doors open (seed 101), and 1,304
+  of 29,331 in the office with the doors shut (seed 202), where the filter also changed 1,123 of the policy's steps and
+  2,221 of the rule's.
+- The 8 runs that did not arrive, all in the office with the doors shut, stopped at a door the rule had pulled: at the
+  end the leaf stood open 0.3 to 5.4 degrees, and the rule does not pull a second time.
+- 5 of those 8 had arrived before (1 of seed 101 with the filter on the policy only, 4 of seed 202 without any), after
+  two to four minutes at that door. With the filter on the rule the robot stops there instead. No other run that arrived
+  before was lost.
 
 What this does not show:
 

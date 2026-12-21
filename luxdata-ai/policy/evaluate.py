@@ -24,6 +24,7 @@ import numpy
 import torch
 
 import features as F
+import recover as R
 import safety as S
 
 try:
@@ -100,13 +101,15 @@ def load(path: Path):
     return LeRobotPolicy(path) if path.is_dir() else Baseline(path)
 
 
-def drive(world, policy, start, yaw, goal, way, limit, safe=False) -> dict:
+def drive(world, policy, start, yaw, goal, way, limit, safe=False, recover=False) -> dict:
     robot = world.robot
     x, y = start
     v = w = 0.0
     policy.reset()
     way = F.Way(way)
     result, closest, around_from, stepped_in = "timed_out", math.inf, None, 0
+    recovery = R.Recovery(world, goal) if recover else None
+    recovering = False
     for step in range(limit):
         here = numpy.array([x, y])
         if around_from is None or math.dist(here, around_from) > 1.0:
@@ -125,10 +128,20 @@ def drive(world, policy, start, yaw, goal, way, limit, safe=False) -> dict:
             result = "arrived"
             break
         scan = E._scan(here, yaw, world.a[around], world.b[around]).astype(numpy.float32)
-        state, seen = F.frame((x, y, yaw, v, w, 0.0), scan, way, goal)
-        wanted_v, wanted_w, _ = (float(a) for a in policy(state, seen))
+        taken = recovery.wants(here, yaw, robot) if recover else None
+        if recovering and taken is None:  # back to the policy, on a way from here, with nothing remembered
+            again = R.way_from(world, here, goal)
+            way = way if again is None else F.Way(again)
+            policy.reset()
+        recovering = taken is not None
+        if recovering:
+            wanted_v, wanted_w, target = taken
+        else:
+            state, seen = F.frame((x, y, yaw, v, w, 0.0), scan, way, goal)
+            wanted_v, wanted_w, _ = (float(a) for a in policy(state, seen))
+            target = S.aim(way, x, y, yaw)
         if safe:
-            wanted_v, wanted_w, changed = S.filtered(v, w, wanted_v, wanted_w, scan, S.aim(way, x, y, yaw), robot, E.DT_S)
+            wanted_v, wanted_w, changed = S.filtered(v, w, wanted_v, wanted_w, scan, target, robot, E.DT_S)
             stepped_in += changed
         wanted_v = max(-robot["speed_m_s"], min(robot["speed_m_s"], wanted_v))
         wanted_w = max(-robot["turn_rad_s"], min(robot["turn_rad_s"], wanted_w))
@@ -138,21 +151,22 @@ def drive(world, policy, start, yaw, goal, way, limit, safe=False) -> dict:
         x, y = x + v * math.cos(half) * E.DT_S, y + v * math.sin(half) * E.DT_S
         yaw = (yaw + w * E.DT_S + math.pi) % (2 * math.pi) - math.pi
     return {"result": result, "frames": step + 1, "closest_m": None if math.isinf(closest) else round(closest, 3),
-            "left_m": round(math.dist((x, y), goal), 2), "safety_steps": stepped_in}
+            "left_m": round(math.dist((x, y), goal), 2), "safety_steps": stepped_in,
+            "recoveries": recovery.tries if recover else 0, "recovery_steps": recovery.steps if recover else 0}
 
 
 WORKER = {}
 
 
-def share(world, policy_path, safe, seed):
+def share(world, policy_path, safe, recover, seed):
     torch.set_num_threads(2)
-    WORKER.update(world=world, policy=load(policy_path), safe=safe, seed=seed)
+    WORKER.update(world=world, policy=load(policy_path), safe=safe, recover=recover, seed=seed)
 
 
 def drive_case(case):
     """One run in a worker, with a random start of its own, so that runs do not depend on the ones before them."""
     torch.manual_seed(1000 * WORKER["seed"] + case[0])
-    return drive(WORKER["world"], WORKER["policy"], *case[1:], WORKER["safe"])
+    return drive(WORKER["world"], WORKER["policy"], *case[1:], WORKER["safe"], WORKER["recover"])
 
 
 def main():
@@ -165,6 +179,7 @@ def main():
     parser.add_argument("--triangles", action="store_true",
                         help="the scene is the .npz scene_triangles.py wrote with the doors open, for a machine without Blender")
     parser.add_argument("--safety", action="store_true", help="safety.py keeps the policy's commands off what the scan shows")
+    parser.add_argument("--recover", action="store_true", help="recover.py gets the robot going when it is stuck; needs --safety")
     parser.add_argument("--seed", type=int, help="seed every run by itself; needed for --workers. Without it the runs "
                                                  "share one random stream, as the first results in the README did")
     parser.add_argument("--workers", type=int, default=1)
@@ -172,6 +187,8 @@ def main():
     args = parser.parse_args()
     if args.workers > 1 and args.seed is None:
         parser.error("--workers needs --seed")
+    if args.recover and not args.safety:
+        parser.error("--recover needs --safety")
     report, records = E.read_runs(args.runs)
     if args.triangles:
         saved = numpy.load(args.scene, allow_pickle=False)
@@ -192,9 +209,9 @@ def main():
     if args.seed is None:
         policy = load(args.policy)
         torch.manual_seed(0)
-        results = (drive(world, policy, *case[1:], args.safety) for case in cases)
+        results = (drive(world, policy, *case[1:], args.safety, args.recover) for case in cases)
     else:
-        pool = ProcessPoolExecutor(args.workers, initializer=share, initargs=(world, args.policy, args.safety, args.seed))
+        pool = ProcessPoolExecutor(args.workers, initializer=share, initargs=(world, args.policy, args.safety, args.recover, args.seed))
         results = pool.map(drive_case, cases)
     for record, done in zip(chosen, results):
         runs.append({"episode": record["episode"], "planner": record["result"], "planner_frames": record["frames"], **done})
@@ -203,10 +220,11 @@ def main():
     for r in runs:
         counts[r["result"]] = counts.get(r["result"], 0) + 1
     arrived = [r for r in runs if r["result"] == "arrived"]
-    summary = {"policy": "diffusion" if args.policy.is_dir() else "baseline", "safety": args.safety, "seed": args.seed, "path": str(args.policy.name), "runs": args.runs.name, "dataset": report["dataset_id"],
+    summary = {"policy": "diffusion" if args.policy.is_dir() else "baseline", "safety": args.safety, "recover": args.recover, "seed": args.seed, "path": str(args.policy.name), "runs": args.runs.name, "dataset": report["dataset_id"],
                "storey": report["storey"], "tried": len(runs), "planner_arrived": sum(r["planner"] == "arrived" for r in runs),
                "results": counts,
-               "steps": {"all": sum(r["frames"] for r in runs), "safety_stepped_in": sum(r["safety_steps"] for r in runs)},
+               "steps": {"all": sum(r["frames"] for r in runs), "safety_stepped_in": sum(r["safety_steps"] for r in runs),
+                         "recovering": sum(r["recovery_steps"] for r in runs)},
                "time_against_planner_median": round(float(numpy.median([r["frames"] / r["planner_frames"] for r in arrived])), 2) if arrived else None}
     print(json.dumps(summary, indent=2))
     if args.report:
