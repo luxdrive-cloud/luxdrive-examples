@@ -10,6 +10,7 @@ pull doors open), then lets it drive runs it has not seen, judged as `luxdata ru
 | `baseline.py` | A small network that copies the recorded action from one frame, with no memory: the yardstick |
 | `train_diffusion.sh` | Trains LeRobot's diffusion policy on a Linux machine with an NVIDIA GPU, then evaluates it and the baseline |
 | `evaluate.py` | Lets a policy drive the runs of a test folder |
+| `safety.py` | `--safety` of the two drivers: lets a command through only if the robot could still brake clear of what its scan shows |
 | `through_doors_policy.py` | Lets it drive them in MuJoCo with every door shut, gripping a handle when it asks to and one is in reach |
 
 `prepare.py`, `baseline.py` and `evaluate.py` with the baseline run in the environment of [`lerobot-export/`](../lerobot-export/).
@@ -129,6 +130,48 @@ again and the policy, its memory cleared, drives on; push-side doors are the pol
 The rule drove 6,734 of the 33,928 steps and got the robot through all 41 pull-side doors. It is told which leaves are
 shut and which way they swing, from the model. The four collisions all happened while the policy drove, 6, 62, 334 and
 578 steps after it got the wheel back, within about 3 m of each other on the storey.
+
+### With a safety filter
+
+`safety.py` stands between the policy and the robot. A command goes through unchanged if, after one step of it, the robot
+could still brake at least 3 cm (assumed) clear of everything its scan shows; otherwise the filter picks the safe command
+that gets nearest to a point 0.5 m (assumed) further along the planned way, or stops and turns towards it. It knows the
+scan, the way and the robot's limits, not the building. Its settings were fixed after a try on 12 runs of E01, and not
+changed for the second building.
+
+Doors open, `evaluate.py --seed 0`, `1` and `2`, every run seeded by itself, with and without `--safety` (the table
+further up is from one shared random stream, so its counts differ):
+
+| | Arrived | Collisions | Out of time |
+|---|---|---|---|
+| Digital Hub E01, 3 x 46 runs, policy alone | 118 (36, 42, 40) | 20 | 0 |
+| ... with the filter | **134** (45, 45, 44) | 0 | 4 |
+| Fantasy Office Building 1, 3 x 54 runs, policy alone | 118 (41, 38, 39) | 44 | 0 |
+| ... with the filter | **154** (51, 51, 52) | 0 | 8 |
+
+Every run that arrived without the filter arrived with it. In the runs that arrived the filter stepped in for 104 of
+82,646 steps in E01 and 271 of 24,642 in the office. The 12 runs out of time had all been collisions: there the filter
+keeps the robot off the wall but does not get it out, and steps in until the time is up. They are 2 of the 46 runs in
+E01 (one of them in all three seeds) and 4 of the 54 in the office (two in all three).
+
+Doors shut, `through_doors_policy.py --doors rule`, one seed. The filter watches the policy's driving only, and not the
+leaves, which are there to be pushed:
+
+| | Arrived | Collisions | Out of time |
+|---|---|---|---|
+| Digital Hub E01, 46 runs | 42 | 4 | 0 |
+| ... with the filter | **45** | 0 | 1 |
+| Fantasy Office Building 1, 54 runs | 21 | 28 | 5 |
+| ... with the filter | **34** | 9 | 11 |
+| Fantasy Office Building 1, rule alone | 20 | 0 | 34 stopped at a door |
+
+- While the policy drove, collisions fell from 22 to 0 in the office. All 9 that are left happened while the rule was
+  pulling a door or rounding its edge, against furniture, where the filter does not act.
+- Of the 11 out of time in the office, 9 ended with the policy driving, most of them held by the filter for nearly the
+  whole run, and 2 with the rule at a door.
+
+The filter takes what it sees as standing still, and the scan here is exact. It is a filter in a simulation, not a
+safety function for a real robot.
 
 What this does not show:
 

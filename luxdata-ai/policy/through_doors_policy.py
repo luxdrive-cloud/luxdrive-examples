@@ -26,6 +26,7 @@ import through_doors as T  # noqa: E402
 from through_doors import E, P  # noqa: E402
 
 import features as F  # noqa: E402
+import safety as S  # noqa: E402
 from release_head import ReleaseHead  # noqa: E402
 
 REGRIP_AWAY_M = 1.5  # assumed: far enough from a doorway that the robot is clearly starting a new try
@@ -47,6 +48,10 @@ class PolicyDrive(T.Drive):
         self.frames["state"].append(self.last_state)
         self.frames["action"].append((wanted_v, wanted_w, self.grip))
         self.frames["scan"].append(self.last_scan)
+
+    def still(self):
+        """The scan of what stands still, without the leaves: a door is there to be pushed, and touching one is no failure."""
+        return E._scan(self.here, self.yaw, self.scan_a, self.scan_b)
 
     def speed(self):
         heading = numpy.array([math.cos(self.yaw), math.sin(self.yaw)])
@@ -83,7 +88,7 @@ class PolicyDrive(T.Drive):
 
 def drive_one(case: dict) -> dict:
     import torch
-    torch.manual_seed(case["episode"])
+    torch.manual_seed(1000 * case.get("seed", 0) + case["episode"])
     policy = POLICY["policy"]
     policy.reset()
     run = PolicyDrive(case)
@@ -97,6 +102,7 @@ def drive_one(case: dict) -> dict:
     barred = {}  # leaf -> the side of its doorway the robot let go of it on (--no-regrip)
     gripped_on = None  # the side of the held leaf's doorway the robot took it on (--release-after past)
     held_back = 0  # let-go decisions overruled by --release-after
+    safety_steps = 0
     rule_steps, by_rule, rule_drove = 0, {}, []  # --doors rule: steps the rule drove, what it did at each leaf, when
 
     def pull_doors(way_points):
@@ -199,6 +205,10 @@ def drive_one(case: dict) -> dict:
         if run.holding is not None:
             grips[-1]["steps"] += 1
         r = run.robot
+        if case.get("safety"):
+            wanted_v, wanted_w, changed = S.filtered(run.v, run.w, wanted_v, wanted_w, run.still(),
+                                                     S.aim(way, *run.here, run.yaw), r, E.DT_S)
+            safety_steps += changed
         run.step(max(-r["speed_m_s"], min(r["speed_m_s"], wanted_v)), max(-r["turn_rad_s"], min(r["turn_rad_s"], wanted_w)))
     doors = []
     for n, side in sides.items():
@@ -207,7 +217,7 @@ def drive_one(case: dict) -> dict:
                       "widest_deg": round(run.angle(n), 1), "open_at_the_end": run.angle(n) >= P.OPENED_DEG})
     return {"episode": case["episode"], "result": result, "frames": len(run.frames["state"]), "doors": doors,
             "grips": [{**g, "leaf": case["leaves"][g["leaf"]]["entity_id"]} for g in grips], "grip_asked_out_of_reach": asked_in_vain, "regrip_refused": refused, "release_held_back": held_back,
-            "rule_steps": rule_steps, "rule_drove": rule_drove, "ended_at": [round(float(c), 2) for c in run.here],
+            "safety_steps": safety_steps, "rule_steps": rule_steps, "rule_drove": rule_drove, "ended_at": [round(float(c), 2) for c in run.here],
             "walls_touched": sorted(case["names"][i] for who in run.walls.values() for i in who),
             "left_m": round(math.dist(run.here, goal), 2)}
 
@@ -233,6 +243,9 @@ def main():
     parser.add_argument("--doors", choices=("policy", "rule"), default="policy",
                         help="who opens the pull-side doors: the policy, or the rule of simulation/through_doors.py, "
                              f"which takes over {HAND_OVER_M} m before one and hands back once through")
+    parser.add_argument("--safety", action="store_true",
+                        help="safety.py keeps the policy's commands off what stands still in the scan (not the leaves)")
+    parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--no-regrip", action="store_true",
                         help="a leaf the robot let go of is not taken again until it has crossed that doorway "
                              f"or is {REGRIP_AWAY_M} m from its hinge")
@@ -250,6 +263,7 @@ def main():
         case["release_head"] = str(args.release_head) if args.release_head else None
         case["no_regrip"] = args.no_regrip
         case["doors"] = args.doors
+        case["safety"], case["seed"] = args.safety, args.seed
         case["release_after"] = args.release_after
     with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared, args.policy)) as pool:
         runs = []
@@ -262,9 +276,10 @@ def main():
     for r in runs:
         counts[r["result"]] = counts.get(r["result"], 0) + 1
     doors = [d for r in runs for d in r["doors"]]
-    summary = {"policy": args.policy.name, "grip": args.grip, "doors": args.doors,
+    summary = {"policy": args.policy.name, "grip": args.grip, "doors": args.doors, "safety": args.safety, "seed": args.seed,
                "release_head": args.release_head.name if args.release_head else None, "no_regrip": args.no_regrip, "release_after": args.release_after, "runs": args.runs.name, "tried": len(runs), "results": counts,
-               "steps": {"all": sum(r["frames"] for r in runs), "by_rule": sum(r["rule_steps"] for r in runs)},
+               "steps": {"all": sum(r["frames"] for r in runs), "by_rule": sum(r["rule_steps"] for r in runs),
+                         "safety_stepped_in": sum(r["safety_steps"] for r in runs)},
                "doors_met": {side: {"met": sum(d["side"] == side for d in doors),
                                     "gripped": sum(d["side"] == side and d["gripped"] > 0 for d in doors),
                                     "by_rule": sum(d["side"] == side and d["by_rule"] is not None for d in doors),
