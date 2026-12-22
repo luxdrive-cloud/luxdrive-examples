@@ -131,6 +131,11 @@ made from is refused. It needs [Blender](https://www.blender.org), whose USD lib
   of its door.
 - What does not move is a static collider with its own triangles. A door leaf is a rigid body with a convex hull, on a
   revolute joint whose axis, position and limits are the dataset's.
+- `/World/Ground` is not from the model: one flat mesh 2 cm under the floor the storey's doors stand on, reaching 10 m
+  past the storey's objects, so that a robot leaving by an outside door has something to stand on. It is marked
+  `luxdata:synthetic`, has no entity id, is in no mapping and in no rendered view, and the report gives its height
+  under `scene.ground` with `value_source: assumed`. It also closes any hole in the storey's floor (a stair opening):
+  a scene of one storey does not say where a robot could fall.
 - Each mesh has one normal a face. A leaf is kept from colliding with its own frame and with the wall it stands in
   (`hosted_by` in the dataset): it is drawn inside both, and a simulator that lets them collide holds it short of shut.
 - **A leaf moves only when the dataset gives it a joint and its shape can be told from the frame**: one solid without

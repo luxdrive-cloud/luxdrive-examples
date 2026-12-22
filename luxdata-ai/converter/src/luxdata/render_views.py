@@ -43,6 +43,8 @@ def load(path, open_doors):
     for prim in stage.Traverse():
         if not prim.IsA(UsdGeom.Mesh):
             continue
+        if prim.GetParent().GetAttribute("luxdata:synthetic").Get():
+            continue  # the ground under the storey: not an object of the model, and nothing to label
         mesh, matrix = UsdGeom.Mesh(prim), numpy.array(cache.GetLocalToWorldTransform(prim))
         points = numpy.array(mesh.GetPointsAttr().Get(), dtype=float) @ matrix[:3, :3] + matrix[3, :3]
         body = str(prim.GetParent().GetPath())

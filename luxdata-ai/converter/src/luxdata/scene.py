@@ -239,6 +239,30 @@ def touches_box(triangles: numpy.ndarray, half: numpy.ndarray) -> bool:
 # ---- handing over to the USD writer ---------------------------------------------------------
 
 
+#: How far the ground reaches past the storey's objects, and how far below the floor it lies.
+GROUND_MARGIN_M, GROUND_BELOW_M = 10.0, 0.02
+
+
+def ground_of(parts: list[dict], storey: dict | None) -> dict | None:
+    """Where the scene's ground goes: a storey has floors only inside the building, and a robot that leaves by an
+    outside door would fall for ever. The ground is not in the model: it lies just under the floor the doors stand
+    on, so indoors the floor is what a robot touches. It also closes any hole in that floor, which is said in the
+    report. None when nothing says how high the floor is."""
+    solid = [p for p in parts if len(p["faces"])]
+    doors = [float((p["points"][:, 2] + p["origin"][2]).min()) for p in solid if p["class"] == "Door" and "leaf" not in p]
+    elevation = ((storey or {}).get("elevation_m") or {}).get("value")
+    if doors:
+        floor, basis = float(numpy.median(doors)), "the median height the storey's doors stand on"
+    elif elevation is not None:
+        floor, basis = float(elevation), "the storey's elevation"
+    else:
+        return None
+    low = numpy.min([(p["points"] + p["origin"])[:, :2].min(axis=0) for p in solid], axis=0) - GROUND_MARGIN_M
+    high = numpy.max([(p["points"] + p["origin"])[:, :2].max(axis=0) for p in solid], axis=0) + GROUND_MARGIN_M
+    return {"floor_m": round(floor, 4), "z_m": round(floor - GROUND_BELOW_M, 4), "basis": basis, "value_source": "assumed",
+            "low_m": [round(float(v), 3) for v in low], "high_m": [round(float(v), 3) for v in high]}
+
+
 def save_package(parts: list[dict], title: str, path: Path, storey: dict | None = None) -> None:
     """Everything the writer needs in one .npz: the meshes as arrays, the rest as JSON."""
     arrays, records = {}, []
@@ -254,7 +278,7 @@ def save_package(parts: list[dict], title: str, path: Path, storey: dict | None 
                                "upper_rad": joint["upper_rad"]["value"], "upper_source": joint["upper_rad"]["value_source"]}
         records.append(record)
     info = {"title": title, "generator": f"luxdata {__version__}", "leaf_density": ASSUMED_LEAF_DENSITY,
-            "leaf_gap": ASSUMED_LEAF_GAP_M, "parts": records,
+            "leaf_gap": ASSUMED_LEAF_GAP_M, "parts": records, "ground": ground_of(parts, storey),
             "storey": {"space_id": storey["space_id"], "name": storey.get("name")} if storey else None}
     with path.open("wb") as handle:
         numpy.savez(handle, info=numpy.array(json.dumps(info, ensure_ascii=False)), **arrays)

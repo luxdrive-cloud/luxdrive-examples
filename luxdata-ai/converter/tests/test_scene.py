@@ -172,7 +172,11 @@ def test_a_storey_becomes_a_scene(tmp_path, capsys):
     assert paths[door, None].startswith("/World/Site/Building/Storeys/Ground/Elements/Door/Door_")
     assert leaf.startswith("Leaf") and paths[door, leaf] == paths[door, None] + "/" + leaf
     assert 'luxdata:spaceId = "' in text
-    assert text.count("normal3f[] normals = ") == 3 + 1 and text.count("interpolation = \"uniform\"") >= 4  # a normal a face
+    assert text.count("normal3f[] normals = ") == 3 + 1 + 1 and text.count("interpolation = \"uniform\"") >= 4  # a normal a face
+    # Something to stand on outside the building: not from the model, so marked and left out of the mapping.
+    assert scene["ground"]["value_source"] == "assumed" and scene["ground"]["z_m"] == scene["ground"]["floor_m"] - 0.02
+    assert 'def Xform "Ground"' in text and "custom bool luxdata:synthetic = 1" in text
+    assert not any(row["prim_path"].startswith("/World/Ground") for row in scene["mapping"])
     assert text.count("rel physics:filteredPairs = ") == 1  # the leaf against its own frame (and its host wall)
     assert "physics:upperLimit = 90" in text and 'luxdata:upperLimitSource = "assumed"' in text
     assert "double luxdata:assumedGap = 0.005" in text and report["assumed"]["leaf_gap_m"] == 0.005

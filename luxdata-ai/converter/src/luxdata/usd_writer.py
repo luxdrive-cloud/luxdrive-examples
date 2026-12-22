@@ -15,7 +15,7 @@ from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics, UsdSemantics, Vt
 
 COLOURS = {
     "Wall": (0.80, 0.80, 0.78), "Slab": (0.62, 0.62, 0.62), "Covering": (0.86, 0.84, 0.78), "Door": (0.55, 0.36, 0.22),
-    "Window": (0.55, 0.72, 0.85), "Plate": (0.55, 0.72, 0.85), "Column": (0.50, 0.52, 0.58), "Stair": (0.70, 0.66, 0.60),
+    "Ground": (0.45, 0.47, 0.45), "Window": (0.55, 0.72, 0.85), "Plate": (0.55, 0.72, 0.85), "Column": (0.50, 0.52, 0.58), "Stair": (0.70, 0.66, 0.60),
 }
 # Added furniture (luxdata.furnish), as made up as the colours above.
 COLOURS.update({"desk": (0.62, 0.48, 0.32), "chair": (0.25, 0.27, 0.30), "cabinet": (0.76, 0.77, 0.79), "shelf": (0.58, 0.45, 0.30),
@@ -70,6 +70,16 @@ def write(package: Path, output: Path) -> dict:
         if len(faces):
             _mesh(stage, f"{path}/Shape", points, faces, part["class"], UsdPhysics.Tokens.none)
             shapes[part["entity_id"]] = f"{path}/Shape"
+    ground = info.get("ground")
+    if ground:
+        # Not from the model: something to stand on outside the building, just under the storey's floor.
+        (x0, y0), (x1, y1), z = ground["low_m"], ground["high_m"], ground["z_m"]
+        holder = UsdGeom.Xform.Define(stage, "/World/Ground")
+        holder.GetPrim().CreateAttribute("luxdata:synthetic", Sdf.ValueTypeNames.Bool, custom=True).Set(True)
+        holder.GetPrim().CreateAttribute("luxdata:heightSource", Sdf.ValueTypeNames.Token, custom=True).Set("assumed")
+        UsdSemantics.LabelsAPI.Apply(holder.GetPrim(), "class").CreateLabelsAttr(["Ground"])
+        _mesh(stage, "/World/Ground/Shape", numpy.array([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], dtype=numpy.float32),
+              numpy.array([[0, 1, 2], [0, 2, 3]], dtype=numpy.int32), "Ground", UsdPhysics.Tokens.none)
     # A leaf is drawn inside its frame and inside the opening of the wall it stands in, so it must not collide with
     # either: PhysX holds a leaf that touches them a few degrees short of shut. The joint's collisionEnabled does
     # not do it, because the door is not a rigid body. Everything else still stops the leaf.
@@ -157,10 +167,12 @@ def check(output: Path, info: dict) -> dict:
             problems += _joint_problems(stage, UsdPhysics.RevoluteJoint(prim))
     wanted = {part["entity_id"] for part in info["parts"]}
     bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(
-        stage.GetDefaultPrim()).ComputeAlignedRange()
+        stage.GetPrimAtPath("/World/Site")).ComputeAlignedRange()  # the model's own extent, without the ground
     return {
         "usd_version": ".".join(str(v) for v in Usd.GetVersion()),
         "objects": sum(found.values()),
+        # Not an object of the model, and counted nowhere above: see scene.ground_of.
+        "ground": info.get("ground"),
         "objects_missing": sorted(wanted - set(found)),
         "objects_twice": sorted(e for e, n in found.items() if n > 1),
         "joints": joints,
