@@ -59,6 +59,10 @@ def collect(dataset: dict, storey_id: str, files: list[Path]) -> tuple[list[dict
     if any(manifest[source_id]["type"] != "IFC" for source_id in by_source):
         raise SceneError("only objects read from IFC can be put in a scene: a Revit export has no meshes")
     given = {sha256_of(path): path for path in files}
+    hosts: dict[str, list[str]] = {}  # the wall a door stands in: its leaf is drawn inside that wall's opening
+    for relation in dataset.get("relations") or []:
+        if relation["type"] == "hosted_by":
+            hosts.setdefault(relation["source"], []).append(relation["target"])
 
     parts: list[dict] = []
     doors: list[dict] = []
@@ -90,7 +94,8 @@ def collect(dataset: dict, storey_id: str, files: list[Path]) -> tuple[list[dict
             for index, leaf in enumerate(moving):
                 inset = with_gap(verts, faces[leaf["mask"]], leaf["axes"])
                 parts.append({**_part(entity, inset, faces[leaf["mask"]], leaf["pivot"]), "leaf": index,
-                              "joint": leaf["joint"], "box": leaf["box"], "axes": leaf["axes"]})
+                              "joint": leaf["joint"], "box": leaf["box"], "axes": leaf["axes"],
+                              "hosts": hosts.get(entity["entity_id"], [])})
     parts.sort(key=lambda p: (p["class"], p["entity_id"], p.get("leaf", -1)))
     _name(parts)
     swing(parts, {door["entity_id"]: door for door in doors})
@@ -244,6 +249,7 @@ def save_package(parts: list[dict], title: str, path: Path, storey: dict | None 
         if "leaf" in part:
             joint = part["joint"]
             record["leaf"] = part["leaf"]
+            record["hosts"] = part.get("hosts", [])
             record["joint"] = {"axis": joint["axis"]["value"], "lower_rad": joint["lower_rad"]["value"],
                                "upper_rad": joint["upper_rad"]["value"], "upper_source": joint["upper_rad"]["value_source"]}
         records.append(record)

@@ -172,6 +172,8 @@ def test_a_storey_becomes_a_scene(tmp_path, capsys):
     assert paths[door, None].startswith("/World/Site/Building/Storeys/Ground/Elements/Door/Door_")
     assert leaf.startswith("Leaf") and paths[door, leaf] == paths[door, None] + "/" + leaf
     assert 'luxdata:spaceId = "' in text
+    assert text.count("normal3f[] normals = ") == 3 + 1 and text.count("interpolation = \"uniform\"") >= 4  # a normal a face
+    assert text.count("rel physics:filteredPairs = ") == 1  # the leaf against its own frame (and its host wall)
     assert "physics:upperLimit = 90" in text and 'luxdata:upperLimitSource = "assumed"' in text
     assert "double luxdata:assumedGap = 0.005" in text and report["assumed"]["leaf_gap_m"] == 0.005
     assert str(tmp_path) not in text

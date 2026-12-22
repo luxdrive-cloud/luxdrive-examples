@@ -131,6 +131,8 @@ made from is refused. It needs [Blender](https://www.blender.org), whose USD lib
   of its door.
 - What does not move is a static collider with its own triangles. A door leaf is a rigid body with a convex hull, on a
   revolute joint whose axis, position and limits are the dataset's.
+- Each mesh has one normal a face. A leaf is kept from colliding with its own frame and with the wall it stands in
+  (`hosted_by` in the dataset): it is drawn inside both, and a simulator that lets them collide holds it short of shut.
 - **A leaf moves only when the dataset gives it a joint and its shape can be told from the frame**: one solid without
   holes, nearly as large as the door. Any other door stays whole and shut, and the report says why. A glazed leaf drawn as
   a ring and a pane is not recognised.

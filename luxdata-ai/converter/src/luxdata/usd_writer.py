@@ -51,7 +51,7 @@ def write(package: Path, output: Path) -> dict:
     elements = f"{floor.GetPath()}/Elements"
     UsdGeom.Scope.Define(stage, elements)
 
-    origins = {}
+    origins, shapes, leaves = {}, {}, []
     for index, part in enumerate(info["parts"]):
         group = f"{elements}/{part['class']}"
         if not stage.GetPrimAtPath(group):
@@ -61,6 +61,7 @@ def write(package: Path, output: Path) -> dict:
         points, faces = data[f"p{index}"], data[f"f{index}"]
         if "leaf" in part:
             _leaf(stage, path, origins[path], origin, part, points, faces, info)
+            leaves.append((f"{path}/Leaf{part['leaf']}", part))
             continue
         origins[path] = origin
         prim = UsdGeom.Xform.Define(stage, path)
@@ -68,6 +69,14 @@ def write(package: Path, output: Path) -> dict:
         _identify(prim.GetPrim(), part)
         if len(faces):
             _mesh(stage, f"{path}/Shape", points, faces, part["class"], UsdPhysics.Tokens.none)
+            shapes[part["entity_id"]] = f"{path}/Shape"
+    # A leaf is drawn inside its frame and inside the opening of the wall it stands in, so it must not collide with
+    # either: PhysX holds a leaf that touches them a few degrees short of shut. The joint's collisionEnabled does
+    # not do it, because the door is not a rigid body. Everything else still stops the leaf.
+    for path, part in leaves:
+        apart = [shapes[key] for key in [part["entity_id"], *part.get("hosts", [])] if key in shapes]
+        if apart:
+            UsdPhysics.FilteredPairsAPI.Apply(stage.GetPrimAtPath(path)).CreateFilteredPairsRel().SetTargets(apart)
     stage.GetRootLayer().Save()
     return check(output, info)
 
@@ -86,6 +95,15 @@ def _mesh(stage, path, points, faces, kind, approximation):
     mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(faces.reshape(-1)))
     mesh.CreateFaceVertexCountsAttr(Vt.IntArray(len(faces), 3))
     mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+    # One normal a face: the shapes are flat-sided, and a polygon mesh without normals fails Isaac Sim's asset
+    # validator (NormalsExistChecker). A triangle without an area gets the up axis, never a zero vector.
+    corners = numpy.asarray(points, dtype=numpy.float64)[faces]
+    normals = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    lengths = numpy.linalg.norm(normals, axis=1)
+    flat = lengths < 1e-12
+    normals[flat], lengths[flat] = (0.0, 0.0, 1.0), 1.0
+    mesh.CreateNormalsAttr(Vt.Vec3fArray.FromNumpy((normals / lengths[:, None]).astype(numpy.float32)))
+    mesh.SetNormalsInterpolation(UsdGeom.Tokens.uniform)
     mesh.CreateDoubleSidedAttr(True)
     mesh.CreateExtentAttr(UsdGeom.PointBased.ComputeExtent(mesh.GetPointsAttr().Get()))
     mesh.CreateDisplayColorAttr([Gf.Vec3f(*COLOURS.get(kind, OTHER_COLOUR))])
