@@ -239,7 +239,7 @@ Doors shut, one repeat:
 - No run touched the outline with all three. Without them, 3 and 26 did on seed 303.
 - The rule pulled a leaf again in 3 runs of seed 303, and these 3 arrived; every other run drove step for step as
   without the option. No run that arrived before was lost.
-- The 2 left, both in the office, seed 101: in one the leaf stood open 6 degrees after the third pull and the robot
+- The 2 left, both in the office, seed 101: in one the leaf stood open 6 degrees after the second pull and the robot
   stopped in front of it; in the other, which starts right at the door, the time ran out with the leaf at 34 degrees.
 - With the doors open on seed 303, the filter and the way out took the policy from 31 to 39 of 39 in E01 and from 36 to
   55 of 55 in the office, without a collision.
