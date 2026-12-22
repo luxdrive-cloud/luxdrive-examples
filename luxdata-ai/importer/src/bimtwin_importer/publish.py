@@ -39,7 +39,7 @@ from typing import Callable
 DEFAULT_SERVER = "https://app.luxdrive.cloud"
 TARGET_FOLDER = ".twin/_fm"
 #: LUXData packages (`luxdata package`), one sub-folder each, listed by Web Admin > CAFM > Robot datasets.
-PACKAGES_FOLDER = ".twin/_luxdata"
+PACKAGES_FOLDER = ".twin/_isaac"
 PACKAGE_MANIFEST = "package.json"
 PACKAGE_FORMAT = "luxdata-package"
 BUNDLE = "twin/viewer_model.json"

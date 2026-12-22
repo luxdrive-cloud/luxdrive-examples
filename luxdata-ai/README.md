@@ -94,7 +94,7 @@ python -m bimtwin_importer publish-package ..\converter\out\e01-package --projec
 python -m bimtwin_importer publish-package ..\converter\out\e01-package --project "My project"
 ```
 
-It uploads into `.twin/_luxdata/<package id>/`, checks every file against the package's `package.json` first, and sends
+It uploads into `.twin/_isaac/<package id>/`, checks every file against the package's `package.json` first, and sends
 `package.json` last. The package is made by `luxdata package` (see [converter/README.md](converter/README.md#one-package-to-publish)).
 
 The worker needs Blender: set `BW_BLENDER_EXE` to your `blender.exe` (see `blender-worker/.env.example`). The add-in

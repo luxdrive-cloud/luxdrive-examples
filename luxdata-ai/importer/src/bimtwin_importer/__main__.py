@@ -477,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_pkg = sub.add_parser(
         "publish-package",
-        help="upload a package 'luxdata package' wrote into a LUXDrive project's .twin/_luxdata/<id> folder, "
+        help="upload a package 'luxdata package' wrote into a LUXDrive project's .twin/_isaac/<id> folder, "
              "where CAFM > Robot datasets lists it. The token comes from LUXDRIVE_TOKEN.",
     )
     p_pkg.add_argument("package", type=Path, help="the package folder holding package.json")

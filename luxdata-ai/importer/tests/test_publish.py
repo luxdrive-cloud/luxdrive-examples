@@ -243,7 +243,7 @@ def test_the_idempotency_key_is_ascii_for_a_korean_name():
     assert key == pub.document_key("p" * 36, "f" * 36, "공장 1층.glb")
 
 
-# ---- LUXData packages into .twin/_luxdata/<id> ----------------------------------------
+# ---- LUXData packages into .twin/_isaac/<id> ----------------------------------------
 
 
 @pytest.fixture
@@ -270,8 +270,8 @@ def test_a_package_goes_into_its_own_folder_at_every_depth_with_the_manifest_las
     result = pub.publish(c, pub.find_project(c, "Test"), files, target=f"{pub.PACKAGES_FOLDER}/{package_id}")
     assert result.uploaded[-1] == "package.json"
     assert set(server.tree()) == {
-        ".twin/_luxdata/test-e01/package.json", ".twin/_luxdata/test-e01/dataset/dataset.json",
-        ".twin/_luxdata/test-e01/scenes/e01.usdc", ".twin/_luxdata/test-e01/runs/ep/frames/00000.npz"}
+        ".twin/_isaac/test-e01/package.json", ".twin/_isaac/test-e01/dataset/dataset.json",
+        ".twin/_isaac/test-e01/scenes/e01.usdc", ".twin/_isaac/test-e01/runs/ep/frames/00000.npz"}
 
 
 def test_a_package_file_changed_after_packaging_is_refused(package):
