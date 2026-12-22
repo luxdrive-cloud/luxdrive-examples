@@ -4,7 +4,8 @@ A package is a folder with a fixed layout and a `package.json` that lists every 
 
     package.json
     dataset/   the dataset folder: dataset.json, spaces.jsonl, entities.jsonl, relations.jsonl
-    scenes/    each scene (.usdc, .usda, .usd) with the report its command wrote beside it (<scene>.report.json)
+    scenes/    each scene (.usdc, .usda, .usd) with the report its command wrote beside it (<scene>.report.json),
+               and <scene>.mapping.jsonl: which prim each object of the dataset became (when the report tells)
     runs/      each folder run-episodes wrote, under its own name
 
 Nothing is converted: the files are copied as they are. The package only refuses what would mislead whoever
@@ -151,12 +152,37 @@ def write(output: Path, package_id: str, name: str | None, dataset_folder: Path,
 
     storeys = _storey_names(dataset_folder)
 
+    def mapping_of(scene: Path) -> str | None:
+        """scenes/<scene>.mapping.jsonl, one line a prim: the way from a simulator's prim back to the dataset."""
+        rows = (_read_json(report_of(scene)).get("scene") or {}).get("mapping")
+        if not rows:
+            return None
+        inside = f"scenes/{scene.stem}.mapping.jsonl"
+        target = output / inside
+        with target.open("w", encoding="utf-8", newline="\n") as lines:
+            for row in rows:
+                lines.write(json.dumps({"scene": f"scenes/{scene.name}", "dataset_id": dataset["dataset_id"], **row},
+                                       ensure_ascii=False) + "\n")
+        files.append({"path": inside, "role": "scene-mapping", "size": target.stat().st_size, "sha256": _sha256(target)})
+        return inside
+
+    def static_status(report: dict) -> str:
+        """What the writer found when it read its own file back; no simulator has opened the scene."""
+        scene = report.get("scene")
+        if not scene:
+            return "not_checked"
+        clean = not (scene["validation"]["problems"] or scene["objects_missing"] or scene["objects_twice"]
+                     or scene["joint_problems"])
+        return "passed" if clean else "failed"
+
     def described_scene(scene: Path) -> dict:
         report = _read_json(report_of(scene))
         pieces = report.get("pieces")
         return {
             "path": f"scenes/{scene.name}",
             "report": f"scenes/{report_of(scene).name}",
+            "mapping": mapping_of(scene),
+            "static_status": static_status(report),
             "storey": report.get("storey"),
             "storey_name": storeys.get(report.get("storey")),
             "objects": report.get("objects"),

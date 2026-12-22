@@ -60,6 +60,29 @@ def test_a_package_holds_every_part_and_lists_each_file_with_its_hash(tmp_path, 
     assert manifest["dataset"]["sources"][0]["license"] == "MIT"
 
 
+def test_a_scene_brings_the_way_back_from_its_prims_and_says_what_was_checked(tmp_path, dataset):
+    own = dataset_id(dataset)
+    out = tmp_path / "pkg"
+    checked = {"objects": 2, "joints": 1, "objects_missing": [], "objects_twice": [], "joint_problems": [],
+               "validation": {"validators": 9, "problems": 0},
+               "mapping": [{"entity_id": "ifc:door", "part_key": None, "prim_path": "/World/Site/Building/Storeys/E01/Elements/Door/Door_1"},
+                           {"entity_id": "ifc:door", "part_key": "Leaf1", "prim_path": "/World/Site/Building/Storeys/E01/Elements/Door/Door_1/Leaf1"}]}
+    good = scene(tmp_path, "e01.usdc", own, scene=checked)
+    bad = scene(tmp_path, "e02.usdc", own, scene={**checked, "mapping": [], "joint_problems": ["its two ends are apart"]})
+    old = scene(tmp_path, "e03.usdc", own, pieces=[{}])
+    manifest = write(out, "test-e01", None, dataset, [good, bad, old], [])
+
+    assert [(s["mapping"], s["static_status"]) for s in manifest["scenes"]] == [
+        ("scenes/e01.mapping.jsonl", "passed"), (None, "failed"), (None, "not_checked")]
+    assert all("isaac_status" not in s for s in manifest["scenes"])  # a published package is never rewritten
+    rows = [json.loads(line) for line in (out / "scenes/e01.mapping.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rows == [{"scene": "scenes/e01.usdc", "dataset_id": own, **row} for row in checked["mapping"]]
+    listed = {f["path"]: f for f in manifest["files"]}["scenes/e01.mapping.jsonl"]
+    data = (out / "scenes/e01.mapping.jsonl").read_bytes()
+    assert (listed["role"], listed["size"], listed["sha256"]) == ("scene-mapping", len(data), hashlib.sha256(data).hexdigest())
+    assert manifest["total_bytes"] == sum(f["size"] for f in manifest["files"])
+
+
 def test_a_scene_of_another_dataset_is_refused(tmp_path, dataset):
     with pytest.raises(PackageError, match="made from dataset 'other'"):
         write(tmp_path / "pkg", "x", None, dataset, [scene(tmp_path, "e01.usdc", "other")], [])

@@ -214,7 +214,7 @@ def _export_scene(args: argparse.Namespace) -> int:
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="luxdata-") as folder:
             package, written = Path(folder) / "parts.npz", Path(folder) / f"scene{output.suffix}"
-            save_package(parts, f"{dataset['manifest']['name']}, {storey['name']}", package)
+            save_package(parts, f"{dataset['manifest']['name']}, {storey['name']}", package, storey)
             report["scene"] = write_usd(package, written, blender)
             output.write_bytes(written.read_bytes())
     except (SceneError, OSError) as problem:

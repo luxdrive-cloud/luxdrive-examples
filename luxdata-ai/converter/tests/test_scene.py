@@ -164,6 +164,14 @@ def test_a_storey_becomes_a_scene(tmp_path, capsys):
     for entity in read(folder)["entities"]:
         assert f'luxdata:entityId = "{entity["entity_id"]}"' in text
     assert 'upAxis = "Z"' in text and "metersPerUnit = 1" in text
+    # The building's own tree, and the way back from each prim to the dataset.
+    paths = {(row["entity_id"], row["part_key"]): row["prim_path"] for row in scene["mapping"]}
+    assert len(paths) == len(scene["mapping"]) == 4
+    assert {entity for entity, _ in paths} == {entity["entity_id"] for entity in read(folder)["entities"]}
+    door, leaf = next((entity, part) for entity, part in paths if part)
+    assert paths[door, None].startswith("/World/Site/Building/Storeys/Ground/Elements/Door/Door_")
+    assert leaf.startswith("Leaf") and paths[door, leaf] == paths[door, None] + "/" + leaf
+    assert 'luxdata:spaceId = "' in text
     assert "physics:upperLimit = 90" in text and 'luxdata:upperLimitSource = "assumed"' in text
     assert "double luxdata:assumedGap = 0.005" in text and report["assumed"]["leaf_gap_m"] == 0.005
     assert str(tmp_path) not in text

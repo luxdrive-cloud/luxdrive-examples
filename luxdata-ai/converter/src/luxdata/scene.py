@@ -234,7 +234,7 @@ def touches_box(triangles: numpy.ndarray, half: numpy.ndarray) -> bool:
 # ---- handing over to the USD writer ---------------------------------------------------------
 
 
-def save_package(parts: list[dict], title: str, path: Path) -> None:
+def save_package(parts: list[dict], title: str, path: Path, storey: dict | None = None) -> None:
     """Everything the writer needs in one .npz: the meshes as arrays, the rest as JSON."""
     arrays, records = {}, []
     for index, part in enumerate(parts):
@@ -248,7 +248,8 @@ def save_package(parts: list[dict], title: str, path: Path) -> None:
                                "upper_rad": joint["upper_rad"]["value"], "upper_source": joint["upper_rad"]["value_source"]}
         records.append(record)
     info = {"title": title, "generator": f"luxdata {__version__}", "leaf_density": ASSUMED_LEAF_DENSITY,
-            "leaf_gap": ASSUMED_LEAF_GAP_M, "parts": records}
+            "leaf_gap": ASSUMED_LEAF_GAP_M, "parts": records,
+            "storey": {"space_id": storey["space_id"], "name": storey.get("name")} if storey else None}
     with path.open("wb") as handle:
         numpy.savez(handle, info=numpy.array(json.dumps(info, ensure_ascii=False)), **arrays)
 

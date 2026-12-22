@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 import numpy
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdSemantics, Vt
+from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics, UsdSemantics, Vt
 
 COLOURS = {
     "Wall": (0.80, 0.80, 0.78), "Slab": (0.62, 0.62, 0.62), "Covering": (0.86, 0.84, 0.78), "Door": (0.55, 0.36, 0.22),
@@ -37,9 +37,23 @@ def write(package: Path, output: Path) -> dict:
     physics.CreateGravityDirectionAttr(Gf.Vec3f(0, 0, -1))
     physics.CreateGravityMagnitudeAttr(9.81)
 
+    # The building's own tree, as IFC has it: site, building, storey; what stands on the storey under Elements.
+    storey = info.get("storey") or {}
+    UsdGeom.Xform.Define(stage, "/World/Site")
+    UsdGeom.Xform.Define(stage, "/World/Site/Building")
+    UsdGeom.Scope.Define(stage, "/World/Site/Building/Storeys")
+    floor = UsdGeom.Xform.Define(stage, "/World/Site/Building/Storeys/"
+                                 + Tf.MakeValidIdentifier(storey.get("name") or storey.get("space_id") or "Storey"))
+    if storey.get("space_id"):
+        floor.GetPrim().CreateAttribute("luxdata:spaceId", Sdf.ValueTypeNames.String, custom=True).Set(storey["space_id"])
+    if storey.get("name"):
+        floor.GetPrim().SetDisplayName(storey["name"])
+    elements = f"{floor.GetPath()}/Elements"
+    UsdGeom.Scope.Define(stage, elements)
+
     origins = {}
     for index, part in enumerate(info["parts"]):
-        group = f"/World/{part['class']}"
+        group = f"{elements}/{part['class']}"
         if not stage.GetPrimAtPath(group):
             UsdGeom.Scope.Define(stage, group)
         path = f"{group}/{part['prim']}"
@@ -110,11 +124,16 @@ def _leaf(stage, door, door_origin, pivot, part, points, faces, info):
 def check(output: Path, info: dict) -> dict:
     """What the written file holds, read back from disk."""
     stage = Usd.Stage.Open(str(output))
-    found, joints, problems = Counter(), 0, []
+    found, joints, problems, mapping = Counter(), 0, [], []
     for prim in stage.Traverse():
         attribute = prim.GetAttribute("luxdata:entityId")
         if attribute and attribute.HasAuthoredValue():
             found[attribute.Get()] += 1
+            mapping.append({"entity_id": attribute.Get(), "part_key": None, "prim_path": str(prim.GetPath())})
+        elif prim.HasAPI(UsdPhysics.RigidBodyAPI):  # a leaf: a part of the door above it, not an object of its own
+            owner = prim.GetParent().GetAttribute("luxdata:entityId")
+            mapping.append({"entity_id": owner.Get() if owner else None, "part_key": prim.GetName(),
+                            "prim_path": str(prim.GetPath())})
         if prim.IsA(UsdPhysics.RevoluteJoint):
             joints += 1
             problems += _joint_problems(stage, UsdPhysics.RevoluteJoint(prim))
@@ -130,6 +149,8 @@ def check(output: Path, info: dict) -> dict:
         "joint_problems": problems,
         "bounds_m": [[round(v, 3) for v in bounds.GetMin()], [round(v, 3) for v in bounds.GetMax()]],
         "validation": validation(stage),
+        # Which prim each object of the dataset became, and each moving part of it: the way back from a simulator.
+        "mapping": mapping,
     }
 
 

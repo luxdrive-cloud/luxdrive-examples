@@ -123,8 +123,12 @@ objects on the storey: the dataset holds no meshes, so they are read again, and 
 made from is refused. It needs [Blender](https://www.blender.org), whose USD library writes the file: `--blender PATH`,
 `BW_BLENDER_EXE`, the `PATH`, or the usual Windows folder. Tested with Blender 5.2.6.
 
-- Metres, Z up, the dataset's `map` frame. Each object is `/World/<Class>/<Class>_<key>` with its identifier in
-  `luxdata:entityId` and its class as a semantic label.
+- Metres, Z up, the dataset's `map` frame. The building's own tree: each object is
+  `/World/Site/Building/Storeys/<storey>/Elements/<Class>/<Class>_<key>` with its identifier in `luxdata:entityId` and
+  its class as a semantic label; the storey prim carries the storey's `luxdata:spaceId`. Read a scene by these
+  attributes, not by its paths: scenes written before 2026-12-22 have `/World/<Class>/<Class>_<key>`.
+- The report lists, under `scene.mapping`, which prim each object of the dataset became, and each door leaf as a part
+  of its door.
 - What does not move is a static collider with its own triangles. A door leaf is a rigid body with a convex hull, on a
   revolute joint whose axis, position and limits are the dataset's.
 - **A leaf moves only when the dataset gives it a joint and its shape can be told from the frame**: one solid without
@@ -284,6 +288,12 @@ beside it) and `runs/` (each folder `run-episodes` wrote), plus `package.json`. 
 size and SHA-256, and says what a reader needs before downloading: the dataset's id, specification version and record
 counts, each source's license as the dataset recorded it (`null` when none was given to `convert-ifc`), and for each
 scene and run its storey, object or furniture count, seed and number of runs and frames.
+
+For a scene whose report has a mapping, the package also holds `scenes/<scene>.mapping.jsonl`, one line a prim
+(`dataset_id`, `entity_id`, `part_key` for a door leaf, `prim_path`): the way from what a simulator reports about a
+prim back to the object of the model. A furnished scene's report has no mapping yet, so it gets no such file. Each
+scene's `static_status` in the manifest says what the writer found when it read its own file back: `passed`, `failed`,
+or `not_checked` for a report without that check. It says nothing about any simulator: none is started.
 
 Nothing is converted. The command refuses, and writes nothing, when the dataset has errors, a scene or a run was made
 from another dataset, a scene has no report beside it (the report counts the assumed values), two parts would land on
