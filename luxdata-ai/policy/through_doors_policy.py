@@ -32,9 +32,17 @@ from release_head import ReleaseHead  # noqa: E402
 
 REGRIP_AWAY_M = 1.5  # assumed: far enough from a doorway that the robot is clearly starting a new try
 
+PULL_AGAIN_DEG = 40.0  # assumed (--pull-again): a leaf open less than this when the robot is stuck has swung back
+
 HAND_OVER_M = 1.5  # assumed: how far before a shut pull-side door, along the way, the rule takes over (--doors rule)
 
 POLICY = {}
+
+
+def pull_again(through: str, angle_deg: float, out_of_time: bool, touched: bool) -> bool:
+    """--pull-again: pull once more only when the robot did not get round the leaf (it stopped or stood still), has time
+    and touched nothing, and the leaf has swung back towards shut."""
+    return through in ("stopped", "stuck") and not out_of_time and not touched and angle_deg < PULL_AGAIN_DEG
 
 
 class PolicyDrive(T.Drive):
@@ -156,6 +164,7 @@ def drive_one(case: dict) -> dict:
     recovery = R.Recovery(T.SHARED["world_open"], goal) if case.get("recover") else None
     recovering = False
     rule_steps, by_rule, rule_drove = 0, {}, []  # --doors rule: steps the rule drove, what it did at each leaf, when
+    pulls = {}  # --doors rule: how often the rule pulled each leaf
 
     def pull_doors(way_points):
         """The shut pull-side leaves ahead: (metres along the way, leaf), nearest first."""
@@ -166,12 +175,17 @@ def drive_one(case: dict) -> dict:
     def through_by_rule(n):
         """The rule's pull and the way round the free edge; None when the robot is through, else why it stopped."""
         run.by_rule = True
-        how, _ = run.pull(n)
         through = None
-        if how in ("pulled_open", "pulled_partly", "pulled_a_little"):
+        for _ in range(1 + case.get("pull_again", 0)):
+            how, _ = run.pull(n)
+            pulls[n] = pulls.get(n, 0) + 1
+            by_rule.setdefault(n, how)  # what the first pull did
+            if how not in ("pulled_open", "pulled_partly", "pulled_a_little"):
+                break
             through = run.round_the_edge(n)
+            if not pull_again(through, run.angle(n), run.out_of_time(), bool(run.walls)):
+                break
         run.by_rule = False
-        by_rule[n] = how
         if through == "arrived":
             return None
         return "timed_out" if run.out_of_time() else "stopped_at_a_door"
@@ -278,7 +292,7 @@ def drive_one(case: dict) -> dict:
     doors = []
     for n, side in sides.items():
         mine = [g for g in grips if g["leaf"] == n]
-        doors.append({"entity_id": case["leaves"][n]["entity_id"], "side": side, "gripped": len(mine), "by_rule": by_rule.get(n),
+        doors.append({"entity_id": case["leaves"][n]["entity_id"], "side": side, "gripped": len(mine), "by_rule": by_rule.get(n), "pulls": pulls.get(n, 0),
                       "widest_deg": round(run.angle(n), 1), "open_at_the_end": run.angle(n) >= P.OPENED_DEG})
     return {"episode": case["episode"], "result": result, "frames": len(run.frames["state"]), "doors": doors,
             "grips": [{**g, "leaf": case["leaves"][g["leaf"]]["entity_id"]} for g in grips], "grip_asked_out_of_reach": asked_in_vain, "regrip_refused": refused, "release_held_back": held_back,
@@ -313,6 +327,9 @@ def main():
                         help="safety.py keeps the commands off what stands still in the scan (not the leaves), the rule's "
                              "too; and the way round a pulled leaf is planned")
     parser.add_argument("--recover", action="store_true", help="recover.py gets the robot going when it is stuck; needs --safety")
+    parser.add_argument("--pull-again", type=int, default=0, metavar="N",
+                        help="with --doors rule: when the robot could not get round a pulled leaf and it stands open less "
+                             f"than {PULL_AGAIN_DEG:g} degrees, the rule pulls it again, up to N more times")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--no-regrip", action="store_true",
                         help="a leaf the robot let go of is not taken again until it has crossed that doorway "
@@ -325,6 +342,8 @@ def main():
     args = parser.parse_args()
     if args.doors == "rule" and (args.release_head or args.release_after or args.no_regrip):
         parser.error("--doors rule leaves no handle to the policy: --release-head, --release-after and --no-regrip do nothing")
+    if args.pull_again and args.doors != "rule":
+        parser.error("--pull-again is for the rule's pull: it needs --doors rule")
     if args.recover and not args.safety:
         parser.error("--recover needs --safety")
     report, records, cases, shared = T.prepare(args.scene, args.runs, "pull", args.episodes, args.blender)
@@ -335,6 +354,7 @@ def main():
         case["doors"] = args.doors
         case["safety"], case["recover"], case["seed"] = args.safety, args.recover, args.seed
         case["release_after"] = args.release_after
+        case["pull_again"] = args.pull_again
     with ProcessPoolExecutor(max_workers=args.workers, initializer=share, initargs=(shared, args.policy)) as pool:
         runs = []
         for done in pool.map(drive_one, cases):
@@ -346,12 +366,13 @@ def main():
     for r in runs:
         counts[r["result"]] = counts.get(r["result"], 0) + 1
     doors = [d for r in runs for d in r["doors"]]
-    summary = {"policy": args.policy.name, "grip": args.grip, "doors": args.doors, "safety": args.safety, "recover": args.recover, "seed": args.seed,
+    summary = {"policy": args.policy.name, "grip": args.grip, "doors": args.doors, "safety": args.safety, "recover": args.recover, "pull_again": args.pull_again, "seed": args.seed,
                "release_head": args.release_head.name if args.release_head else None, "no_regrip": args.no_regrip, "release_after": args.release_after, "runs": args.runs.name, "tried": len(runs), "results": counts,
                "steps": {"all": sum(r["frames"] for r in runs), "by_rule": sum(r["rule_steps"] for r in runs),
                          "safety_stepped_in": sum(r["safety_steps"] for r in runs),
                          "safety_stepped_in_on_the_rule": sum(r["rule_safety_steps"] for r in runs),
                          "recovering": sum(r["recovery_steps"] for r in runs)},
+               "pulled_again": sum(max(0, d.get("pulls", 0) - 1) for r in runs for d in r["doors"]),
                "doors_met": {side: {"met": sum(d["side"] == side for d in doors),
                                     "gripped": sum(d["side"] == side and d["gripped"] > 0 for d in doors),
                                     "by_rule": sum(d["side"] == side and d["by_rule"] is not None for d in doors),

@@ -221,6 +221,29 @@ Doors shut, `through_doors_policy.py --doors rule --safety --recover`, one repea
   two to four minutes at that door. With the filter on the rule the robot stops there instead. No other run that arrived
   before was lost.
 
+### Pulling again
+
+`--pull-again 2`: when the robot could not get round a pulled leaf and the leaf stands open less than 40 degrees, the
+rule pulls it again, up to twice more. Both numbers are assumed. They were fixed after a try on the 8 runs above (6 of
+them then arrived) and not changed after; seed 303 is new starts and goals made after that.
+
+Doors shut, one repeat:
+
+| | Runs | Policy, rule at the doors | Filter + way out | ... + pulling again |
+|---|---|---|---|---|
+| Digital Hub E01, seed 303 | 39 | 36 | 39 | **39** |
+| Fantasy Office Building 1, seed 303 | 55 | 24 | 52 | **55** |
+| Digital Hub E01, seed 101 and 202 | 92 | 84 | 92 | **92** |
+| Fantasy Office Building 1, seed 101 and 202 | 109 | 44 | 101 | **107** |
+
+- No run touched the outline with all three. Without them, 3 and 26 did on seed 303.
+- The rule pulled a leaf again in 3 runs of seed 303, and these 3 arrived; every other run drove step for step as
+  without the option. No run that arrived before was lost.
+- The 2 left, both in the office, seed 101: in one the leaf stood open 6 degrees after the third pull and the robot
+  stopped in front of it; in the other, which starts right at the door, the time ran out with the leaf at 34 degrees.
+- With the doors open on seed 303, the filter and the way out took the policy from 31 to 39 of 39 in E01 and from 36 to
+  55 of 55 in the office, without a collision.
+
 What this does not show:
 
 - How it drives in the physics engine, among other furniture, or with a real robot's sensors. It is moved by its speeds,
